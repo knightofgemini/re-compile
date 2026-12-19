@@ -1,0 +1,846 @@
+package io.github.knightofgemini.recompile.ui
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.knightofgemini.recompile.data.Store
+import io.github.knightofgemini.recompile.engine.C
+import io.github.knightofgemini.recompile.engine.Cards
+import io.github.knightofgemini.recompile.engine.Play
+import io.github.knightofgemini.recompile.engine.Refresh
+import io.github.knightofgemini.recompile.engine.Req
+import io.github.knightofgemini.recompile.game.GameController
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+private class UiState {
+    var sel by mutableStateOf<Int?>(null)
+    var faceUp by mutableStateOf(true)
+    val handSel = mutableStateListOf<Int>()
+    var zoom by mutableStateOf<Int?>(null)      // board uid
+    var zoomHand by mutableStateOf<String?>(null) // card id
+    var sheet by mutableStateOf<String?>(null)  // menu | log | over | choice | reveal
+}
+
+@Composable
+fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame: () -> Unit) {
+    val s = g.s
+    val v = g.version
+    val ui = remember(g) { UiState() }
+    val scope = rememberCoroutineScope()
+    val req = g.pending
+    val me = g.me
+    motion.me = me
+    // new game step: reset choices and prepare animations
+    LaunchedEffect(v) {
+        ui.sel = null; ui.handSel.clear()
+        if (req is Req.PlayReq) ui.faceUp = req.plays.any { it.up } || req.plays.isEmpty()
+        if (req is Req.Choice || req is Req.Reveal) { delay(300); ui.sheet = if (req is Req.Choice) "choice" else "reveal" }
+        else if (ui.sheet == "choice" || ui.sheet == "reveal") ui.sheet = null
+    }
+    LaunchedEffect(g.finished) { if (g.finished) { delay(900); ui.sheet = "over" } }
+    SideEffect { motion.step(s, v, scope, false) }
+    val src = (req ?: g.aiReq)?.source
+
+    fun answer(a: Any?) { ui.sheet = null; g.answer(a) }
+
+    BoxWithConstraints(Modifier.fillMaxSize().background(K.bg).onGloballyPositioned { motion.root = it.boundsInWindow().topLeft }) {
+        val landscape = maxWidth > maxHeight
+        val tick = motion.tick // read so the screen follows motion steps
+        if (landscape) {
+            Row(Modifier.fillMaxSize().systemBarsPadding()) {
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    Header(g, ui)
+                    InfoBar(g, top = true, motion)
+                    Board(g, ui, motion, src, Modifier.weight(1f), scans = Store.scans.isNotEmpty(), narrow = true) { answer(it) }
+                    InfoBar(g, top = false, motion)
+                }
+                Column(Modifier.width(280.dp).fillMaxHeight().background(K.bg2)) {
+                    Panel(g, ui, src) { answer(it) }
+                    HandArea(g, ui, motion, horizontal = false, modifier = Modifier.weight(1f)) { answer(it) }
+                }
+            }
+        } else {
+            Column(Modifier.fillMaxSize().systemBarsPadding()) {
+                Header(g, ui)
+                InfoBar(g, top = true, motion)
+                Board(g, ui, motion, src, Modifier.weight(1f), scans = Store.scans.isNotEmpty(), narrow = false) { answer(it) }
+                InfoBar(g, top = false, motion)
+                Panel(g, ui, src) { answer(it) }
+                HandArea(g, ui, motion, horizontal = true, modifier = Modifier.height(if (Store.scans.isNotEmpty()) 186.dp else 182.dp)) { answer(it) }
+            }
+        }
+        FxLayer(motion, me)
+        DragLayer(g, motion)
+        ToastLayer(motion)
+        ui.zoom?.let { uid -> ZoomOverlay(g, uid, null) { ui.zoom = null } }
+        ui.zoomHand?.let { id -> ZoomOverlay(g, null, id) { ui.zoomHand = null } }
+        Sheets(g, ui, onMenu, onNewGame) { answer(it) }
+        if (tick < 0) Text("") // keeps tick read
+    }
+}
+
+@Composable
+private fun Header(g: GameController, ui: UiState) {
+    val s = g.s
+    Row(Modifier.fillMaxWidth().background(K.bg2).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Btn("☰", Modifier.width(48.dp)) { ui.sheet = "menu" }
+        val title = if (s.winner != null) "Game over" else "Turn ${s.turn} · " + if (s.current == g.me) "Your turn" else "Opponent's turn"
+        Text(title, Modifier.weight(1f), color = if (s.winner == null && s.current == g.me) K.me else if (s.winner == null) K.op else K.ink,
+            textAlign = TextAlign.Center, fontFamily = K.disp, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Btn("Log", Modifier.width(64.dp)) { ui.sheet = "log" }
+    }
+}
+
+@Composable
+private fun InfoBar(g: GameController, top: Boolean, motion: Motion) {
+    val s = g.s
+    val p = if (top) g.opp else g.me
+    val pl = s.players[p]
+    val ctl = if (!s.controlRule) "off" else when (s.control) { null -> "neutral"; g.me -> "you"; else -> "opponent" }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 3.dp).then(if (top) Modifier.onGloballyPositioned { motion.opRect = it.boundsInWindow() } else Modifier),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        val who = if (top) (if (g.isOnline) "Opponent" else "AI") else "You"
+        Text("$who · hand ${pl.hand.size}", color = K.dim, fontSize = 12.sp)
+        Text("deck ${pl.deck.size} · trash ${pl.trash.size}", color = K.dim, fontSize = 12.sp)
+        if (top) Text("Control: $ctl", color = K.dim, fontSize = 12.sp)
+        else Text(if (s.noCompile[g.me]) "No compile this turn" else if (s.noCompile[g.opp]) "Opponent can't compile next turn" else "", color = K.op, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun Board(g: GameController, ui: UiState, motion: Motion, src: io.github.knightofgemini.recompile.engine.Src?, modifier: Modifier, scans: Boolean, narrow: Boolean, answer: (Any?) -> Unit) {
+    val s = g.s
+    val req = g.pending
+    val playLines: List<Int> = if (req is Req.PlayReq && ui.sel != null) req.plays.filter { it.uid == ui.sel && it.up == ui.faceUp }.map { it.line }.distinct() else emptyList()
+    val dragLines: List<Int> = motion.drag?.let { d -> if (req is Req.PlayReq) req.plays.filter { it.uid == d.uid && it.up == ui.faceUp }.map { it.line }.distinct() else emptyList() } ?: emptyList()
+    val lineReq = req as? Req.Line
+    Column(modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
+        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (l in 0..2) StackColumn(g, ui, motion, g.opp, l, src, scans, narrow, lineReq?.options?.contains(l) == true, Modifier.weight(1f), answer)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (l in 0..2) ProtoCell(g, motion, l, Modifier.weight(1f))
+        }
+        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (l in 0..2) {
+                val hl = lineReq?.options?.contains(l) == true || l in playLines || l in dragLines
+                StackColumn(g, ui, motion, g.me, l, src, scans, narrow, hl, Modifier.weight(1f), answer, over = motion.drag?.over == l)
+            }
+        }
+    }
+}
+
+@Composable
+private fun StackColumn(
+    g: GameController, ui: UiState, motion: Motion, p: Int, l: Int, src: io.github.knightofgemini.recompile.engine.Src?, scans: Boolean, narrow: Boolean,
+    highlight: Boolean, modifier: Modifier, answer: (Any?) -> Unit, over: Boolean = false,
+) {
+    val s = g.s
+    val st = s.players[p].lines[l]
+    val req = g.pending
+    val scroll = rememberScrollState()
+    val flash = remember { Animatable(0f) }
+    val token = motion.colFlash[p * 3 + l]
+    LaunchedEffect(token) { if (token != null) { flash.snapTo(1f); flash.animateTo(0f, tween(600)) } }
+    LaunchedEffect(st.size, g.version) { scroll.scrollTo(if (p == g.me) scroll.maxValue else 0) }
+    fun columnTap(): Boolean {
+        if (!highlight) return false
+        when (req) {
+            is Req.Line -> { answer(l); return true }
+            is Req.PlayReq -> req.plays.firstOrNull { it.uid == ui.sel && it.line == l && it.up == ui.faceUp }?.let { answer(it); return true }
+            else -> {}
+        }
+        return false
+    }
+    val flashColor = if (token?.second == false) K.zt else K.op
+    BoxWithConstraints(
+        modifier.fillMaxHeight()
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (over) K.tgt.copy(alpha = 0.18f) else if (highlight) K.tgt.copy(alpha = 0.07f) else Color.Transparent)
+            .drawBehind { if (flash.value > 0f) drawRect(flashColor.copy(alpha = 0.3f * flash.value)) }
+            .then(if (highlight) Modifier.border(2.dp, K.tgt, RoundedCornerShape(10.dp)) else Modifier)
+            .then(if (p == g.me) Modifier.onGloballyPositioned { motion.colRects[l] = it.boundsInWindow() } else Modifier)
+            .clickable(enabled = highlight) { columnTap() }
+            .padding(3.dp),
+    ) {
+        val minH = maxHeightOf(this)
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = minH),
+            verticalArrangement = if (p == g.me) Arrangement.spacedBy(3.dp) else Arrangement.spacedBy(3.dp, Alignment.Bottom),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            val order = if (p == g.me) st.indices.toList() else st.indices.reversed().toList()
+            for (i in order) {
+                val c = st[i]
+                key(c.uid) {
+                    BoardCard(g, ui, motion, p, l, c, i < st.size - 1, st.size > 7, src, scans, narrow, answer, ::columnTap)
+                }
+            }
+        }
+    }
+}
+
+private fun maxHeightOf(b: BoxWithConstraintsScope) = b.maxHeight
+
+private val hatch = Modifier.drawBehind {
+    val step = 12f
+    var x = -size.height
+    while (x < size.width) { drawLine(Color(0xFF151C27), Offset(x, size.height), Offset(x + size.height, 0f), strokeWidth = 6f); x += step }
+}
+
+@Composable
+private fun BoardCard(
+    g: GameController, ui: UiState, motion: Motion, p: Int, l: Int, c: C, covered: Boolean, tiny: Boolean,
+    src: io.github.knightofgemini.recompile.engine.Src?, scans: Boolean, narrow: Boolean, answer: (Any?) -> Unit, columnTap: () -> Boolean,
+) {
+    val s = g.s
+    val req = g.pending
+    val scope = rememberCoroutineScope()
+    val isTarget = req is Req.Card && c.uid in req.options
+    val isSrc = src?.uid == c.uid
+    val move = motion.moves[c.uid]
+    // flip: turn to the edge showing the old face, then back showing the new one
+    var shownUp by remember(c.uid) { mutableStateOf(c.up) }
+    val rot = remember(c.uid) { Animatable(0f) }
+    val flipToken = motion.flipTokens[c.uid]
+    var seenFlip by remember(c.uid) { mutableStateOf(flipToken) }
+    LaunchedEffect(flipToken) {
+        if (flipToken != null && flipToken != seenFlip) {
+            seenFlip = flipToken
+            rot.snapTo(0f); rot.animateTo(90f, tween(210))
+            shownUp = c.up
+            rot.snapTo(-90f); rot.animateTo(0f, tween(210))
+        }
+    }
+    if (flipToken == seenFlip && !rot.isRunning && shownUp != c.up) shownUp = c.up
+    val glow = remember(c.uid) { Animatable(0f) }
+    val gt = motion.glowTokens[c.uid]
+    LaunchedEffect(gt) { if (gt != null) { glow.snapTo(1f); glow.animateTo(0f, tween(900)) } }
+    val zoneGlow = gt?.second
+    val scan = if (shownUp) Store.scans[c.id] else null
+    val width = if (scans) (if (narrow) 80.dp else 96.dp) else Dp.Unspecified
+    val ring = when { isTarget -> K.tgt; isSrc -> K.zone(src!!.zone); glow.value > 0f -> K.zone(zoneGlow ?: "middle").copy(alpha = glow.value); else -> Color.Transparent }
+    val dragging = false
+    Box(
+        Modifier
+            .then(if (width != Dp.Unspecified) Modifier.width(width) else Modifier.fillMaxWidth())
+            .onGloballyPositioned { motion.placeBoard(c.uid, it.boundsInWindow(), c.id, c.up, p, scope) }
+            .graphicsLayer {
+                if (move != null) {
+                    val t = move.t.value
+                    transformOrigin = TransformOrigin(0f, 0f)
+                    translationX = move.dx * t; translationY = move.dy * t
+                    scaleX = 1f + (move.sx - 1f) * t; scaleY = 1f + (move.sy - 1f) * t
+                    if (move.fade) alpha = 1f - t
+                }
+                rotationY = rot.value
+                cameraDistance = 12f * density
+            }
+            .border(BorderStroke(if (ring == Color.Transparent) 0.dp else 2.dp, ring), RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(8.dp))
+            .pointerInput(c.uid, isTarget) {
+                detectTapGestures(
+                    onTap = { if (isTarget) answer(c.uid) else if (!columnTap()) ui.zoom = c.uid },
+                    onLongPress = { ui.zoom = c.uid },
+                )
+            },
+    ) {
+        if (scan != null) ScanCard(g, c, covered, scan, isSrc, src, zoneGlow, glow.value)
+        else DrawnCard(g, p, l, c, shownUp, covered, tiny, isSrc, src)
+    }
+    if (dragging) Spacer(Modifier)
+}
+
+private typealias Dp = androidx.compose.ui.unit.Dp
+
+@Composable
+private fun ScanCard(g: GameController, c: C, covered: Boolean, scan: androidx.compose.ui.graphics.ImageBitmap, isSrc: Boolean, src: io.github.knightofgemini.recompile.engine.Src?, zoneGlow: String?, glow: Float) {
+    val zones = zonesOf(c.id, up = true, covered = covered, inHand = false)
+    if (covered) {
+        Box(Modifier.fillMaxWidth().height(28.dp).background(Color.Black)) {
+            Image(scan, null, Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true), contentScale = ContentScale.FillWidth, alignment = Alignment.TopCenter)
+            if (zones["top"] == "on") Badge("TOP", K.zt, Modifier.align(Alignment.BottomEnd).padding(3.dp))
+        }
+    } else {
+        BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(750f / 1050f).background(Color.Black)) {
+            Image(scan, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            ZoneOverlays(zones, if (isSrc) src?.zone else null, zoneGlow, glow, maxHeight)
+        }
+    }
+}
+
+@Composable
+private fun BoxWithConstraintsScope.ZoneOverlays(zones: Map<String, String>, lit: String?, glowZone: String?, glow: Float, h: Dp) {
+    val spec = listOf(Triple("top", 0.22f, 0.23f), Triple("middle", 0.465f, 0.24f), Triple("bottom", 0.72f, 0.27f))
+    for ((z, top, height) in spec) {
+        val col = K.zone(z)
+        val bg = when {
+            lit == z -> col.copy(alpha = 0.25f)
+            glowZone == z && glow > 0f -> col.copy(alpha = 0.5f * glow)
+            zones[z] == "off" -> Color.Black.copy(alpha = 0.66f)
+            else -> Color.Transparent
+        }
+        Box(
+            Modifier.padding(horizontal = 2.dp).offset(y = h * top).fillMaxWidth().height(h * height)
+                .clip(RoundedCornerShape(4.dp)).background(bg)
+                .then(if (lit == z) Modifier.border(2.dp, col, RoundedCornerShape(4.dp)) else Modifier),
+        )
+    }
+}
+
+@Composable
+private fun Badge(text: String, color: Color, modifier: Modifier = Modifier) {
+    Text(text, modifier.clip(RoundedCornerShape(4.dp)).background(color).padding(horizontal = 4.dp, vertical = 1.dp), color = K.dark, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+}
+
+fun zonesOf(id: String, up: Boolean, covered: Boolean, inHand: Boolean): Map<String, String> {
+    val t = Store.textOf(id)
+    val out = HashMap<String, String>()
+    for ((k, txt) in listOf("top" to t.top, "middle" to t.middle, "bottom" to t.bottom)) {
+        out[k] = when {
+            txt.isEmpty() -> "none"
+            inHand -> "on"
+            !up -> "off"
+            (k == "bottom" || k == "middle") && covered -> "off"
+            else -> "on"
+        }
+    }
+    return out
+}
+
+@Composable
+private fun DrawnCard(g: GameController, p: Int, l: Int, c: C, up: Boolean, covered: Boolean, tiny: Boolean, isSrc: Boolean, src: io.github.knightofgemini.recompile.engine.Src?) {
+    val s = g.s
+    val d = c.def
+    val color = if (up) K.pc(d.protocol) else Color(0xFF3B4A5A)
+    val headH = if (!covered) 24.dp else if (tiny) 16.dp else 21.dp
+    Column(
+        Modifier.fillMaxWidth().background(K.bg3).then(if (!up) hatch else Modifier)
+            .drawBehind { drawRect(color, size = Size(4.dp.toPx(), size.height)) }
+            .padding(start = 4.dp),
+    ) {
+        Row(Modifier.fillMaxWidth().height(headH).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            val v = if (up) d.value else s.cardValue(p, l, c)
+            Text("$v", color = if (up) K.ink else K.dim, fontFamily = K.disp, fontWeight = FontWeight.Bold, fontSize = if (!covered) 18.sp else if (tiny) 11.sp else 14.sp)
+            val label = when { up -> d.protocol; p == g.me -> "↓ " + Cards.name(c.id); else -> "face-down" }
+            Text(label, Modifier.weight(1f), color = K.dim, fontSize = if (tiny) 10.sp else 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (up && covered && zonesOf(c.id, true, true, false)["top"] == "on") Badge("TOP", K.zt)
+        }
+        if (up && !covered) {
+            val zones = zonesOf(c.id, true, false, false)
+            val t = Store.textOf(c.id)
+            for ((z, txt) in listOf("top" to t.top, "middle" to t.middle, "bottom" to t.bottom)) {
+                val st = zones[z]!!
+                val col = K.zone(z)
+                val lit = isSrc && src?.zone == z
+                Row(
+                    Modifier.fillMaxWidth().height(16.dp)
+                        .background(if (lit) col.copy(alpha = 0.4f) else if (st == "on" && z != "middle") col.copy(alpha = 0.12f) else Color.Transparent)
+                        .padding(horizontal = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Box(Modifier.size(13.dp, 11.dp).clip(RoundedCornerShape(3.dp)).background(if (st == "none") Color.Transparent else if (st == "off") Color(0xFF3A4654) else col)
+                        .then(if (st == "none") Modifier.border(1.dp, Color(0xFF3A4654), RoundedCornerShape(3.dp)) else Modifier), contentAlignment = Alignment.Center) {
+                        if (st != "none") Text(z.take(1).uppercase().replace("M", "M"), color = K.dark, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text(txt.replace("**", ""), color = K.ink.copy(alpha = if (st == "off") 0.4f else 0.85f), fontSize = 9.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        textDecoration = if (st == "off") TextDecoration.LineThrough else null)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProtoCell(g: GameController, motion: Motion, l: Int, modifier: Modifier) {
+    val s = g.s
+    val a = s.total(g.opp, l)
+    val b = s.total(g.me, l)
+    val po = s.players[g.opp].protocols[l]
+    val pm = s.players[g.me].protocols[l]
+    val flash = remember { Animatable(0f) }
+    val tk = motion.compileFlash[l]
+    LaunchedEffect(tk) { if (tk != null) { flash.snapTo(1f); flash.animateTo(0f, tween(1000)) } }
+    Column(modifier.padding(vertical = 3.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        ProtoChip(po.name, po.compiled, flash.value)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            Total(a, K.op, a > b, a >= 10 && a > b)
+            Text("  L${l + 1}  ", color = K.dim, fontSize = 11.sp)
+            Total(b, K.me, b > a, b >= 10 && b > a)
+        }
+        ProtoChip(pm.name, pm.compiled, flash.value)
+    }
+}
+
+@Composable
+private fun Total(v: Int, color: Color, lead: Boolean, hot: Boolean) {
+    val sc = remember { Animatable(1f) }
+    var last by remember { mutableIntStateOf(v) }
+    LaunchedEffect(v) { if (v != last) { last = v; sc.snapTo(1.5f); sc.animateTo(1f, tween(400)) } }
+    Text("$v", Modifier.graphicsLayer { scaleX = sc.value; scaleY = sc.value }, color = if (hot) K.hot else color, fontFamily = K.disp, fontWeight = FontWeight.Bold,
+        fontSize = 16.sp, textDecoration = if (lead) TextDecoration.Underline else null)
+}
+
+@Composable
+private fun ProtoChip(name: String, compiled: Boolean, flash: Float) {
+    val c = K.pc(name)
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+            .background(if (compiled) c.copy(alpha = 0.25f) else K.bg3)
+            .border(1.dp, if (flash > 0f) K.hot.copy(alpha = flash) else K.line, RoundedCornerShape(8.dp))
+            .drawBehind { drawRect(c, size = Size(4.dp.toPx(), size.height)); if (flash > 0f) drawRect(K.hot.copy(alpha = 0.35f * flash)) }
+            .padding(start = 9.dp, end = 6.dp, top = 3.dp, bottom = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(name, Modifier.weight(1f), color = K.ink, fontFamily = K.disp, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (compiled) Text("✓", color = c, fontSize = 13.sp)
+    }
+}
+
+// ---------- panel ----------
+@Composable
+private fun Panel(g: GameController, ui: UiState, src: io.github.knightofgemini.recompile.engine.Src?, answer: (Any?) -> Unit) {
+    val s = g.s
+    val req = g.pending
+    Column(Modifier.fillMaxWidth().background(K.bg2).padding(horizontal = 10.dp, vertical = 6.dp).defaultMinSize(minHeight = 60.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            src?.let { SourceChip(g, it) }
+            val text = when {
+                s.winner != null -> if (s.winner == g.me) "You win!" else if (s.winner == -1) "Game stopped." else "The opponent wins."
+                req == null -> (s.log.lastOrNull() ?: "") + when { g.aiReq != null -> " · AI is thinking…"; g.waitingRemote -> " · waiting for the opponent…"; else -> "" }
+                req is Req.PlayReq && ui.sel != null -> "Tap or drag to a highlighted line"
+                req is Req.PlayReq && req.main -> "Your turn: play a card or refresh"
+                req is Req.Line -> req.prompt + " — tap a highlighted line"
+                req is Req.Hand -> req.prompt + " (${ui.handSel.size} selected)"
+                else -> req.prompt
+            }
+            Text(text, color = if (req == null) K.dim else K.ink, fontWeight = if (req == null) FontWeight.Normal else FontWeight.Bold, fontSize = 14.sp, maxLines = 3)
+        }
+        when (req) {
+            is Req.PlayReq -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (req.plays.isNotEmpty()) {
+                    Btn("▲ Face up", Modifier.weight(1f), on = ui.faceUp, enabled = req.plays.any { it.up }) { ui.faceUp = true }
+                    Btn("▼ Face down", Modifier.weight(1f), on = !ui.faceUp, enabled = req.plays.any { !it.up }) { ui.faceUp = false }
+                }
+                if (req.canRefresh) Btn("Refresh", Modifier.weight(1f)) { answer(Refresh) }
+            }
+            is Req.Card -> if (req.optional) Btn("Skip", Modifier.fillMaxWidth()) { answer(null) }
+            is Req.Line -> if (req.optional) Btn("Skip", Modifier.fillMaxWidth()) { answer(null) }
+            is Req.Hand -> {
+                val n = ui.handSel.size
+                Btn(if (n > 0 || req.min > 0) "Confirm" else "Don't discard", Modifier.fillMaxWidth(), primary = true, enabled = n >= req.min && n <= req.max) { answer(ui.handSel.toList()) }
+            }
+            is Req.Choice, is Req.Reveal -> Btn("Show options", Modifier.fillMaxWidth()) { ui.sheet = if (req is Req.Choice) "choice" else "reveal" }
+            null -> {}
+        }
+    }
+}
+
+@Composable
+private fun SourceChip(g: GameController, src: io.github.knightofgemini.recompile.engine.Src) {
+    val f = g.s.find(src.uid) ?: return
+    val col = K.zone(src.zone)
+    Row(Modifier.clip(RoundedCornerShape(99.dp)).background(K.bg3).border(1.dp, col, RoundedCornerShape(99.dp)).padding(horizontal = 7.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(Cards.name(f.c.id), color = K.ink, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Badge(K.zoneLabel(src.zone), col)
+    }
+}
+
+// ---------- hand ----------
+@Composable
+private fun HandArea(g: GameController, ui: UiState, motion: Motion, horizontal: Boolean, modifier: Modifier, answer: (Any?) -> Unit) {
+    val hand = g.s.players[g.me].hand
+    val scroll = rememberScrollState()
+    Box(modifier.fillMaxWidth().background(K.bg2)) {
+        if (hand.isEmpty()) Text("No cards in hand", Modifier.padding(12.dp), color = K.dim)
+        if (horizontal) {
+            Row(Modifier.fillMaxSize().horizontalScroll(scroll).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
+                for (c in hand) key(c.uid) { HandCard(g, ui, motion, c, horizontal, Modifier.width(if (Store.scans[c.id] != null) 116.dp else 118.dp), answer) }
+            }
+        } else {
+            Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (row in hand.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (c in row) key(c.uid) { HandCard(g, ui, motion, c, horizontal, Modifier.weight(1f), answer) }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HandCard(g: GameController, ui: UiState, motion: Motion, c: C, horizontalHand: Boolean, modifier: Modifier, answer: (Any?) -> Unit) {
+    val req = g.pending
+    val scope = rememberCoroutineScope()
+    val playable = req is Req.PlayReq && req.plays.any { it.uid == c.uid }
+    val selected = ui.sel == c.uid
+    val marked = req is Req.Hand && c.uid in ui.handSel
+    val dimmed = req is Req.PlayReq && !playable
+    val lifted = motion.drag?.uid == c.uid
+    val move = motion.moves[c.uid]
+    val slop = LocalViewConfiguration.current.touchSlop
+    var myRect by remember { mutableStateOf(Rect.Zero) }
+    val scan = Store.scans[c.id]
+    Box(
+        modifier
+            .then(if (scan != null) Modifier.aspectRatio(750f / 1050f) else Modifier.height(160.dp))
+            .onGloballyPositioned { val r = it.boundsInWindow(); myRect = r; motion.placeHand(c.uid, r, scope) }
+            .graphicsLayer {
+                val lift = if (selected || marked) -8.dp.toPx() else 0f
+                translationY = lift
+                if (move != null) {
+                    val t = move.t.value
+                    transformOrigin = TransformOrigin(0f, 0f)
+                    translationX = move.dx * t; translationY = lift + move.dy * t
+                    scaleX = 1f + (move.sx - 1f) * t; scaleY = 1f + (move.sy - 1f) * t
+                    if (move.fade) alpha = 1f - t
+                }
+                if (lifted) alpha = 0.25f else if (dimmed) alpha = 0.45f
+            }
+            .border(2.dp, if (selected) K.me else if (marked) K.op else Color.Transparent, RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(10.dp))
+            .pointerInput(c.uid, playable, req) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val t0 = down.uptimeMillis
+                    var total = Offset.Zero
+                    var mode = 0 // 0 undecided, 1 dragging, 2 scrolling
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!ch.pressed) {
+                            if (mode == 1) {
+                                val r = g.pending
+                                val d = motion.drag
+                                val pl = if (r is Req.PlayReq && d != null) motion.dropPlay(r.plays, c.uid, ui.faceUp) else null
+                                if (pl != null && d != null) {
+                                    motion.dragFrom = Pair(c.uid, Rect(d.start.topLeft + d.offset, d.start.size))
+                                    motion.drag = null
+                                    answer(pl)
+                                } else motion.drag = null
+                            } else if (mode == 0) {
+                                if (ch.uptimeMillis - t0 > 450) ui.zoomHand = c.id
+                                else when (val r = g.pending) {
+                                    is Req.PlayReq -> if (playable) {
+                                        ui.sel = if (ui.sel == c.uid) null else c.uid
+                                        if (ui.faceUp && r.plays.none { it.uid == c.uid && it.up }) ui.faceUp = false
+                                        if (!ui.faceUp && r.plays.none { it.uid == c.uid && !it.up }) ui.faceUp = true
+                                    } else ui.zoomHand = c.id
+                                    is Req.Hand -> if (c.uid in ui.handSel) ui.handSel.remove(c.uid) else if (ui.handSel.size < r.max) ui.handSel.add(c.uid)
+                                    else -> ui.zoomHand = c.id
+                                }
+                            }
+                            break
+                        }
+                        total += ch.positionChange()
+                        if (mode == 0) {
+                            val along = if (horizontalHand) abs(total.x) else abs(total.y)
+                            val across = if (horizontalHand) abs(total.y) else abs(total.x)
+                            if (playable && across > slop && across > along) {
+                                mode = 1
+                                val r = g.pending as Req.PlayReq
+                                if (ui.faceUp && r.plays.none { it.uid == c.uid && it.up }) ui.faceUp = false
+                                if (!ui.faceUp && r.plays.none { it.uid == c.uid && !it.up }) ui.faceUp = true
+                                ui.sel = c.uid
+                                motion.drag = Motion.Drag(c.uid, myRect, down.position)
+                            } else if (along > slop) mode = 2
+                        }
+                        if (mode == 1) {
+                            ch.consume()
+                            motion.drag?.let { it.offset = total; it.over = motion.dropLine()?.takeIf { l -> (g.pending as? Req.PlayReq)?.plays?.any { p -> p.uid == c.uid && p.line == l && p.up == ui.faceUp } == true } }
+                        }
+                    }
+                }
+            },
+    ) { HandFace(c) }
+}
+
+@Composable
+fun HandFace(c: C) {
+    val scan = Store.scans[c.id]
+    if (scan != null) { Image(scan, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop); return }
+    val d = c.def
+    val t = Store.textOf(c.id)
+    val col = K.pc(d.protocol)
+    Column(Modifier.fillMaxSize().background(K.bg3).drawBehind { drawRect(col, size = Size(size.width, 5.dp.toPx())) }.padding(top = 5.dp)) {
+        Row(Modifier.padding(horizontal = 7.dp, vertical = 2.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("${d.value}", color = K.ink, fontFamily = K.disp, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+            Text(d.protocol, color = K.dim, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        }
+        for ((z, txt) in listOf("top" to t.top, "middle" to t.middle, "bottom" to t.bottom)) {
+            val zc = K.zone(z)
+            if (txt.isEmpty()) {
+                Box(Modifier.padding(horizontal = 5.dp, vertical = 1.dp).size(13.dp, 7.dp).border(1.dp, Color(0xFF5A6674).copy(alpha = 0.4f), RoundedCornerShape(3.dp)))
+            } else Row(Modifier.fillMaxWidth().background(zc.copy(alpha = 0.07f)).padding(horizontal = 5.dp, vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(Modifier.size(13.dp, 11.dp).clip(RoundedCornerShape(3.dp)).background(zc), contentAlignment = Alignment.Center) {
+                    Text(z.take(1).uppercase(), color = K.dark, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                }
+                Text(rich(txt), color = K.ink, fontSize = 9.sp, lineHeight = 11.sp)
+            }
+        }
+    }
+}
+
+// ---------- overlays ----------
+private class HalfShape(val right: Boolean) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val p = Path()
+        if (right) { p.moveTo(size.width * 0.52f, 0f); p.lineTo(size.width, 0f); p.lineTo(size.width, size.height); p.lineTo(size.width * 0.38f, size.height) }
+        else { p.moveTo(0f, 0f); p.lineTo(size.width * 0.52f, 0f); p.lineTo(size.width * 0.38f, size.height); p.lineTo(0f, size.height) }
+        p.close()
+        return Outline.Generic(p)
+    }
+}
+
+@Composable
+private fun FxLayer(motion: Motion, me: Int) {
+    val dens = LocalDensity.current
+    Box(Modifier.fillMaxSize()) {
+        for (gh in motion.ghosts) key(gh.key) {
+            val t = remember { Animatable(0f) }
+            LaunchedEffect(Unit) { delay(gh.delay.toLong()); t.animateTo(1f, tween(if (gh.kind == "fly") 500 else 680)) }
+            val r = gh.snap.rect
+            val pos = r.topLeft - motion.root
+            val w = with(dens) { r.width.toDp() }
+            val h = with(dens) { r.height.toDp() }
+            if (gh.kind == "fly") {
+                val to = gh.to ?: r
+                val dx = to.center.x - r.center.x; val dy = to.center.y - r.center.y
+                Box(Modifier.offset { IntOffset(pos.x.roundToInt(), pos.y.roundToInt()) }.size(w, h)
+                    .graphicsLayer { translationX = dx * t.value; translationY = dy * t.value; scaleX = 1f - 0.65f * t.value; scaleY = scaleX; alpha = 1f - t.value }) {
+                    GhostFace(gh.snap)
+                }
+            } else for (right in listOf(false, true)) {
+                Box(Modifier.offset { IntOffset(pos.x.roundToInt(), pos.y.roundToInt()) }.size(w, h)
+                    .graphicsLayer {
+                        val v = t.value
+                        val fall = ((v - 0.25f) / 0.75f).coerceIn(0f, 1f)
+                        translationX = (if (right) 34f else -34f) * fall * density
+                        translationY = 48f * fall * fall * density
+                        rotationZ = (if (right) 20f else -20f) * fall
+                        alpha = 1f - fall
+                        shape = HalfShape(right); clip = true
+                    }) {
+                    GhostFace(gh.snap)
+                    val flashA = if (t.value < 0.25f) t.value / 0.25f else (1f - t.value).coerceAtLeast(0f)
+                    Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.55f * flashA)))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GhostFace(snap: Motion.Snap) {
+    val scan = if (snap.up) Store.scans[snap.id] else null
+    Box(Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)).background(K.bg3)) {
+        if (scan != null) Image(scan, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+        else {
+            val d = Cards.byId[snap.id]!!
+            Row(Modifier.fillMaxWidth().background(if (snap.up) K.pc(d.protocol).copy(alpha = 0.25f) else Color(0xFF151C27)).padding(6.dp)) {
+                Text(if (snap.up) "${d.value} ${d.protocol}" else "face-down", color = K.ink, fontSize = 12.sp, maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DragLayer(g: GameController, motion: Motion) {
+    val d = motion.drag ?: return
+    val c = g.s.players[g.me].hand.firstOrNull { it.uid == d.uid } ?: return
+    val dens = LocalDensity.current
+    val pos = d.start.topLeft - motion.root + d.offset
+    Box(
+        Modifier.offset { IntOffset(pos.x.roundToInt(), pos.y.roundToInt()) }
+            .size(with(dens) { d.start.width.toDp() }, with(dens) { d.start.height.toDp() })
+            .graphicsLayer { rotationZ = (d.offset.x / 25f).coerceIn(-8f, 8f); scaleX = 1.05f; scaleY = 1.05f; shadowElevation = 16f }
+            .clip(RoundedCornerShape(10.dp)).border(2.dp, K.me, RoundedCornerShape(10.dp)),
+    ) { HandFace(c) }
+}
+
+@Composable
+private fun ToastLayer(motion: Motion) {
+    val t = motion.toast ?: return
+    val a = remember(t.first) { Animatable(0f) }
+    LaunchedEffect(t.first) { a.snapTo(0f); a.animateTo(1f, tween(900)) }
+    val v = a.value
+    val alpha = when { v < 0.15f -> v / 0.15f; v < 0.7f -> 1f; else -> (1f - v) / 0.3f }
+    val col = if (t.third) (if (t.second.startsWith("COMPILED")) K.hot else K.me) else K.op
+    Box(Modifier.fillMaxSize().padding(top = 150.dp), contentAlignment = Alignment.TopCenter) {
+        Text(t.second, Modifier.graphicsLayer { this.alpha = alpha.coerceIn(0f, 1f); translationY = -20f * v; val sc = 0.9f + 0.1f * minOf(1f, v / 0.15f); scaleX = sc; scaleY = sc }
+            .clip(RoundedCornerShape(12.dp)).background(K.bg.copy(alpha = 0.88f)).border(1.dp, col, RoundedCornerShape(12.dp)).padding(horizontal = 16.dp, vertical = 6.dp),
+            color = col, fontFamily = K.disp, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+    }
+}
+
+@Composable
+private fun ZoomOverlay(g: GameController, uid: Int?, handId: String?, close: () -> Unit) {
+    val s = g.s
+    val f = uid?.let { s.find(it) }
+    val id = handId ?: f?.c?.id ?: run { close(); return }
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.72f)).clickable(onClick = close).padding(20.dp), contentAlignment = Alignment.Center) {
+        if (f != null && !f.c.up && f.p != g.me) {
+            Column(Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(14.dp)).background(K.bg2).padding(16.dp)) {
+                Text("Face-down card", color = K.ink, fontFamily = K.disp, fontSize = 20.sp)
+                Text("Worth ${s.cardValue(f.p, f.l, f.c)} points. Its effects are off.", color = K.dim)
+            }
+        } else ZoomCard(id, inHand = f == null, up = f?.c?.up ?: true, covered = f?.covered ?: false,
+            foot = if (f != null && !f.c.up) "Your face-down card, worth ${s.cardValue(f.p, f.l, f.c)} points. Its effects are off." else null)
+    }
+}
+
+@Composable
+fun ZoomCard(id: String, inHand: Boolean, up: Boolean, covered: Boolean, foot: String?) {
+    val d = Cards.byId[id]!!
+    val t = Store.textOf(id)
+    val zones = zonesOf(id, up, covered, inHand)
+    val status = mapOf(
+        "top" to if (inHand) "while face-up" else if (zones["top"] == "on") "active" else "off · face-down",
+        "middle" to if (inHand) "when played face-up" else if (!up) "off · face-down" else if (covered) "covered" else "on play, flip or uncover",
+        "bottom" to if (inHand) "while uncovered" else if (!up) "off · face-down" else if (covered) "off · covered" else "active",
+    )
+    val scan = Store.scans[id]
+    Column(Modifier.widthIn(max = 330.dp)) {
+        if (scan != null) {
+            BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(750f / 1050f).clip(RoundedCornerShape(12.dp)).background(Color.Black)) {
+                Image(scan, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                ZoneOverlays(if (inHand) zones.mapValues { "on" } else zones, null, null, 0f, maxHeight)
+            }
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (z in listOf("top", "middle", "bottom")) if (zones[z] != "none") {
+                    val on = !inHand && zones[z] == "on"
+                    Row(Modifier.clip(RoundedCornerShape(99.dp)).background(K.bg2).border(1.dp, if (on) K.zone(z) else K.line, RoundedCornerShape(99.dp)).padding(horizontal = 8.dp, vertical = 3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Badge(K.zoneLabel(z), K.zone(z))
+                        Text(status[z]!!, color = if (on) K.ink else K.dim, fontSize = 11.sp)
+                    }
+                }
+            }
+        } else {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(K.bg2).border(1.dp, K.line, RoundedCornerShape(14.dp))) {
+                Box(Modifier.fillMaxWidth().height(6.dp).background(K.pc(d.protocol)))
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("${d.value}", color = K.ink, fontFamily = K.disp, fontWeight = FontWeight.Bold, fontSize = 40.sp)
+                    Text(d.protocol, color = K.pc(d.protocol), fontFamily = K.disp, fontSize = 20.sp)
+                }
+                for ((z, label) in listOf("top" to "TOP", "middle" to "MIDDLE", "bottom" to "BOTTOM")) {
+                    val txt = when (z) { "top" -> t.top; "middle" -> t.middle; else -> t.bottom }
+                    Column(Modifier.fillMaxWidth().border(BorderStroke(0.5.dp, K.line)).padding(horizontal = 14.dp, vertical = 9.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Badge(label, K.zone(z))
+                            if (txt.isNotEmpty()) Text(status[z]!!, color = if (!inHand && zones[z] == "on") K.zone(z) else K.dim, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        Text(if (txt.isEmpty()) "No effect." else "", color = K.dim, fontSize = 12.sp)
+                        if (txt.isNotEmpty()) Text(rich(txt), color = K.ink, fontSize = 14.sp)
+                    }
+                }
+            }
+        }
+        foot?.let { Text(it, Modifier.padding(top = 8.dp), color = K.dim, fontSize = 12.sp) }
+    }
+}
+
+// ---------- sheets ----------
+@Composable
+private fun Sheets(g: GameController, ui: UiState, onMenu: () -> Unit, onNewGame: () -> Unit, answer: (Any?) -> Unit) {
+    val which = ui.sheet ?: return
+    val req = g.pending
+    val dismissable = which != "choice"
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).clickable(enabled = true) { if (dismissable) ui.sheet = null }, contentAlignment = Alignment.BottomCenter) {
+        Column(
+            Modifier.fillMaxWidth().widthIn(max = 560.dp).heightIn(max = 560.dp).clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).background(K.bg2)
+                .pointerInput(Unit) { detectTapGestures { } }.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            when (which) {
+                "choice" -> if (req is Req.Choice) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        req.source?.let { SourceChip(g, it) }
+                        Text(req.prompt, color = K.ink, fontFamily = K.disp, fontWeight = FontWeight.Bold)
+                    }
+                    req.options.forEach { o -> Btn(o.label, Modifier.fillMaxWidth()) { answer(o.value) } }
+                }
+                "reveal" -> if (req is Req.Reveal) {
+                    Text(req.prompt, color = K.ink, fontFamily = K.disp, fontWeight = FontWeight.Bold)
+                    if (req.cards.isEmpty()) Text("No cards in hand.", color = K.dim)
+                    req.cards.forEach { ZoomCard(it, inHand = true, up = true, covered = false, foot = null) }
+                    Btn("OK", Modifier.fillMaxWidth(), primary = true) { answer(true) }
+                }
+                "log" -> {
+                    Text("Game log", color = K.ink, fontFamily = K.disp, fontWeight = FontWeight.Bold)
+                    g.s.log.takeLast(120).reversed().forEach {
+                        Text(it, color = if (it.startsWith("—")) K.me else K.dim, fontSize = 13.sp, fontFamily = if (it.startsWith("—")) K.disp else null)
+                    }
+                    Btn("Close", Modifier.fillMaxWidth()) { ui.sheet = null }
+                }
+                "menu" -> {
+                    Text("Menu", color = K.ink, fontFamily = K.disp, fontWeight = FontWeight.Bold)
+                    Text("Screen", color = K.dim, fontSize = 13.sp)
+                    Seg(listOf("auto" to "Auto", "portrait" to "Portrait", "landscape" to "Landscape"), Store.orientation) { Store.setOrientation(it) }
+                    Btn("Back to game", Modifier.fillMaxWidth()) { ui.sheet = null }
+                    Btn("Main menu (keep game)", Modifier.fillMaxWidth()) { ui.sheet = null; onMenu() }
+                }
+                "over" -> {
+                    val w = g.s.winner
+                    Text(if (w == g.me) "YOU WIN" else if (w == -1) "DRAW" else "YOU LOSE", Modifier.fillMaxWidth(), color = if (w == g.me) K.me else K.op,
+                        fontFamily = K.disp, fontWeight = FontWeight.Bold, fontSize = 34.sp, textAlign = TextAlign.Center)
+                    Text("Finished on turn ${g.s.turn}.", Modifier.fillMaxWidth(), color = K.dim, textAlign = TextAlign.Center)
+                    g.error?.let { Text("Error: $it", color = K.op, fontSize = 12.sp) }
+                    Btn("Play again", Modifier.fillMaxWidth(), primary = true) { ui.sheet = null; onNewGame() }
+                    Btn("Main menu", Modifier.fillMaxWidth()) { ui.sheet = null; onMenu() }
+                    Btn("Look at the board", Modifier.fillMaxWidth()) { ui.sheet = null }
+                }
+            }
+        }
+    }
+}

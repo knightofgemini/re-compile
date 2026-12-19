@@ -1,8 +1,0 @@
-{
-  "appId": "io.github.knightofgemini.recompile",
-  "appName": "Compile",
-  "webDir": "www",
-  "android": {
-    "backgroundColor": "#0a0e13"
-  }
-}

@@ -1,0 +1,252 @@
+package io.github.knightofgemini.recompile
+
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.lifecycleScope
+import io.github.knightofgemini.recompile.data.Importers
+import io.github.knightofgemini.recompile.data.Store
+import io.github.knightofgemini.recompile.data.Updates
+import io.github.knightofgemini.recompile.engine.Cards
+import io.github.knightofgemini.recompile.engine.S
+import io.github.knightofgemini.recompile.game.GameController
+import io.github.knightofgemini.recompile.net.Online
+import io.github.knightofgemini.recompile.ui.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.random.Random
+
+class MainActivity : ComponentActivity() {
+    private var screen by mutableStateOf("menu")
+    private var game by mutableStateOf<GameController?>(null)
+    private val motion = Motion()
+    private var draft by mutableStateOf<DraftState?>(null)
+    private var online: Online? = null
+    private var onlineRoom by mutableStateOf<String?>(null)
+    private var onlineStatus by mutableStateOf<String?>(null)
+    private var onlineJob: Job? = null
+    private var onlineSetup: Pair<Int, Boolean>? = null // seed, control
+    private var update by mutableStateOf<Updates.Available?>(null)
+    private var imgMsg by mutableStateOf<Pair<String, Boolean>?>(null)
+    private var txtMsg by mutableStateOf<Pair<String, Boolean>?>(null)
+    private var progress by mutableStateOf<Float?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        Store.init(this)
+        lifecycleScope.launch { delay(1500); update = Updates.check() }
+        setContent { Root() }
+    }
+
+    @Composable
+    private fun Root() {
+        LaunchedEffect(Store.orientation) {
+            requestedOrientation = when (Store.orientation) {
+                "portrait" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                "landscape" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+        }
+        val pickTts = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { importTts(it) } }
+        val pickTexts = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { importTextsFile(it) } }
+        BackHandler(enabled = screen != "menu") { leaveScreen() }
+        Box(Modifier.fillMaxSize()) {
+            when (screen) {
+                "menu" -> Menu(
+                    hasGame = game?.finished == false,
+                    onResume = { screen = "game" },
+                    onAi = { screen = "setup" },
+                    onOnline = { screen = "online" },
+                    onTexts = { screen = "texts" },
+                    onRules = { screen = "rules" },
+                )
+                "setup" -> DraftSetup(onBack = { screen = "menu" }) { random -> startAiDraft(random) }
+                "draft" -> draft?.let { d ->
+                    DraftBoard(d, if (online != null) "Online draft" else "Draft", if (online != null) "Opponent" else "AI", onBack = { leaveScreen() }) { n -> localPick(n) }
+                }
+                "online" -> OnlineLobby(onlineStatus, onlineRoom, online?.connected == true, onBack = { leaveScreen() }, onCreate = { createRoom() }, onJoin = { joinRoom(it) })
+                "texts" -> TextsAndImages(
+                    onBack = { screen = "menu" }, imgMsg = imgMsg, txtMsg = txtMsg, progress = progress,
+                    onImgDownload = { importDefaultScans() },
+                    onImgFile = { pickTts.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                    onImgClear = { Store.clearScans(); imgMsg = Pair("Card images removed.", true) },
+                    onTxtDownload = { downloadTexts() },
+                    onTxtFile = { pickTexts.launch(arrayOf("*/*")) },
+                    onTxtClear = { Store.saveTexts(null); txtMsg = Pair("Imported texts removed.", true) },
+                )
+                "rules" -> Rules { screen = "menu" }
+                "game" -> game?.let { g -> GameScreen(g, motion, onMenu = { screen = "menu" }, onNewGame = { newGameAfter(g) }) }
+            }
+            update?.let { u ->
+                UpdateDialog(u.latest, Updates.build, onLater = { update = null }) {
+                    update = null
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u.url)))
+                }
+            }
+        }
+    }
+
+    private fun leaveScreen() {
+        when (screen) {
+            "draft", "online" -> { stopOnline(); draft = null; screen = "menu" }
+            else -> screen = "menu"
+        }
+    }
+
+    // ---------- vs AI ----------
+    private fun pickFirst() = when (Store.firstPref) { "0" -> 0; "1" -> 1; else -> Random.nextInt(2) }
+
+    private fun startAiDraft(random: Boolean) {
+        stopOnline()
+        val first = pickFirst()
+        if (random) {
+            val a = Cards.protocols.shuffled()
+            startGame(listOf(a.take(3), a.subList(3, 6)), first, Random.nextInt(), Store.control, me = 0, names = listOf("You", "AI"), online = null)
+            return
+        }
+        val d = DraftState(first, me = 0)
+        draft = d
+        screen = "draft"
+        aiPickIfNeeded()
+    }
+
+    private fun aiPickIfNeeded() {
+        val d = draft ?: return
+        if (d.done) { finishDraft(); return }
+        if (online == null && d.turn == 1) lifecycleScope.launch { delay(550); d.pick(1, d.free().random()); aiPickIfNeeded() }
+    }
+
+    private fun localPick(name: String) {
+        val d = draft ?: return
+        if (d.turn != d.me) return
+        d.pick(d.me, name)
+        online?.send("PICK", name)
+        if (online == null) aiPickIfNeeded() else if (d.done) finishDraft()
+    }
+
+    private fun finishDraft() {
+        val d = draft ?: return
+        val o = online
+        if (o != null) {
+            val (seed, control) = onlineSetup ?: return
+            val names = if (o.host) listOf("You", "Opponent") else listOf("Opponent", "You")
+            startGame(listOf(d.picks[0].toList(), d.picks[1].toList()), d.first, seed, control, d.me, names, o)
+        } else startGame(listOf(d.picks[0].toList(), d.picks[1].toList()), d.first, Random.nextInt(), Store.control, 0, listOf("You", "AI"), null)
+        draft = null
+    }
+
+    private fun startGame(protocols: List<List<String>>, first: Int, seed: Int, control: Boolean, me: Int, names: List<String>, online: Online?) {
+        game?.stop()
+        val s = S.newGame(seed, protocols, first, names, control)
+        val g = GameController(s, me, online)
+        motion.reset()
+        game = g
+        screen = "game"
+        g.start(lifecycleScope)
+    }
+
+    private fun newGameAfter(g: GameController) {
+        if (g.isOnline) { g.stop(); online = null; onlineRoom = null; game = null; screen = "online" } else screen = "setup"
+    }
+
+    // ---------- online ----------
+    private fun stopOnline() { onlineJob?.cancel(); online?.stop(); online = null; onlineRoom = null; onlineStatus = null }
+
+    private fun createRoom() {
+        stopOnline()
+        val room = Online.newRoom()
+        val o = Online(room, host = true)
+        online = o; onlineRoom = room
+        onlineStatus = "Waiting for your opponent to join with this code…"
+        o.start()
+        onlineJob = lifecycleScope.launch {
+            while (true) { val m = o.next(); if (m.kind == "HELLO") break }
+            val first = pickFirst() // 0 = host
+            val seed = Random.nextInt()
+            onlineSetup = Pair(seed, Store.control)
+            o.send("START", seed.toString(), first.toString(), if (Store.control) "1" else "0")
+            beginOnlineDraft(o, first, me = 0)
+        }
+    }
+
+    private fun joinRoom(code: String) {
+        stopOnline()
+        val o = Online(code, host = false)
+        online = o; onlineRoom = code
+        onlineStatus = "Joining…"
+        o.start()
+        o.send("HELLO", "guest")
+        onlineJob = lifecycleScope.launch {
+            var start: Online.Msg
+            while (true) { start = o.next(); if (start.kind == "START") break }
+            val seed = start.data[0].toInt()
+            val first = start.data[1].toInt()
+            onlineSetup = Pair(seed, start.data[2] == "1")
+            beginOnlineDraft(o, first, me = 1)
+        }
+    }
+
+    private suspend fun beginOnlineDraft(o: Online, first: Int, me: Int) {
+        val d = DraftState(first, me)
+        draft = d
+        screen = "draft"
+        while (!d.done) {
+            if (d.turn == me) { delay(150); continue }
+            val m = o.next()
+            if (m.kind == "PICK") d.pick(1 - me, m.data[0])
+        }
+        if (draft === d) finishDraft()
+    }
+
+    // ---------- imports ----------
+    private fun importDefaultScans() = runImport { Importers.importSheets(Importers.defaultSheets()) { progress = it } }
+
+    private fun importTts(uri: Uri) = runImport {
+        val text = withContext(Dispatchers.IO) { contentResolver.openInputStream(uri)!!.use { String(it.readBytes()) } }
+        Importers.importSheets(Importers.sheetsFromTTS(text)) { progress = it }
+    }
+
+    private fun runImport(block: suspend () -> Int) {
+        imgMsg = Pair("Downloading…", true)
+        progress = 0f
+        lifecycleScope.launch {
+            try {
+                val n = block()
+                imgMsg = Pair("Done: $n card images saved on this phone.", true)
+            } catch (e: Exception) {
+                imgMsg = Pair("Import failed: " + (e.message ?: e.toString()), false)
+            }
+            progress = null
+        }
+    }
+
+    private fun downloadTexts() {
+        txtMsg = Pair("Downloading…", true)
+        lifecycleScope.launch {
+            txtMsg = try { Store.saveTexts(Importers.downloadTexts()); Pair("Done: original texts imported.", true) }
+            catch (e: Exception) { Pair("Download failed: " + (e.message ?: e.toString()), false) }
+        }
+    }
+
+    private fun importTextsFile(uri: Uri) {
+        lifecycleScope.launch {
+            txtMsg = try {
+                val text = withContext(Dispatchers.IO) { contentResolver.openInputStream(uri)!!.use { String(it.readBytes()) } }
+                Store.saveTexts(Importers.parseTexts(text)); Pair("Done: original texts imported.", true)
+            } catch (e: Exception) { Pair(e.message ?: e.toString(), false) }
+        }
+    }
+}
