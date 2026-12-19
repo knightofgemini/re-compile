@@ -636,7 +636,7 @@
     openSheet(`<h3>Game log</h3><div class="log">${items}</div><button data-act="close">Close</button>`);
   };
   $("bMenu").onclick = () =>
-    openSheet(`<h3>Menu</h3><button data-act="close">Back to game</button><button data-act="tomenu">Main menu (keep game)</button><button data-act="quit">Quit this game</button>`);
+    openSheet(`<h3>Menu</h3>${orientPlugin ? `<div style="color:var(--dim);font-size:13px">Screen</div><div class="oseg"><button data-o="auto" class="${orient === "auto" ? "on" : ""}">Auto</button><button data-o="portrait" class="${orient === "portrait" ? "on" : ""}">Portrait</button><button data-o="landscape" class="${orient === "landscape" ? "on" : ""}">Landscape</button></div>` : ""}<button data-act="close">Back to game</button><button data-act="tomenu">Main menu (keep game)</button><button data-act="quit">Quit this game</button>`);
   function showGameOver() {
     if (!G) return;
     const w = G.s.winner;
@@ -644,6 +644,38 @@
       `<div class="big" style="color:${w === 0 ? "var(--me)" : "var(--op)"}">${w === 0 ? "YOU WIN" : w === 1 ? "AI WINS" : "DRAW"}</div><p style="text-align:center;color:var(--dim);margin:0">Finished on turn ${G.s.turn}.</p><button class="pri" data-act="again">Play again</button><button data-act="tomenu">Main menu</button><button data-act="close">Look at the board</button>`
     );
   }
+
+  // ---------- screen orientation (Android app only) ----------
+  // Auto follows the phone's rotation setting; Portrait / Landscape lock the app even with auto-rotate off.
+  const OKEY = "compile.orientation";
+  const capApp = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  let orientPlugin = null;
+  try {
+    if (capApp) orientPlugin = (window.Capacitor.Plugins && window.Capacitor.Plugins.ScreenOrientation) || window.Capacitor.registerPlugin("ScreenOrientation");
+  } catch (e) {}
+  let orient = "auto";
+  try {
+    orient = localStorage.getItem(OKEY) || "auto";
+  } catch (e) {}
+  function applyOrient() {
+    document.querySelectorAll(".oseg button").forEach((b) => b.classList.toggle("on", b.dataset.o === orient));
+    if (!orientPlugin) return;
+    const p = orient === "auto" ? orientPlugin.unlock() : orientPlugin.lock({ orientation: orient });
+    if (p && p.catch) p.catch(() => {});
+  }
+  function setOrient(o) {
+    orient = o;
+    try {
+      localStorage.setItem(OKEY, o);
+    } catch (e) {}
+    applyOrient();
+  }
+  if (orientPlugin) $("orientBox").style.display = "";
+  document.addEventListener("click", (ev) => {
+    const b = ev.target.closest(".oseg button");
+    if (b) setOrient(b.dataset.o);
+  });
+  applyOrient();
 
   // ---------- app updates (Android app only) ----------
   // At start-up the app looks at the GitHub release "latest": if its build number is higher than this

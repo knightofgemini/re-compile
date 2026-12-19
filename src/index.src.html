@@ -28,6 +28,9 @@ h1,h2,.disp{font-family:var(--disp);letter-spacing:.02em}
 #menu h1{font-size:52px;margin:0;line-height:1;color:var(--me);text-shadow:0 0 24px #3fe0d055}
 #menu .sub{color:var(--dim);margin:0 0 18px;text-align:center}
 #menu button{width:min(320px,100%)}
+#menu .orient{width:min(320px,100%);display:flex;flex-direction:column;gap:6px;color:var(--dim);font-size:13px}
+.oseg{display:flex;gap:6px}.oseg button{flex:1;padding:0 6px;min-height:40px;font-size:14px}
+.oseg button.on{border-color:var(--me);color:var(--me);background:#3fe0d014}
 #menu .status{font-size:13px;color:var(--dim);text-align:center;max-width:320px}
 </style>
 <section id="menu" class="screen on">
@@ -37,6 +40,7 @@ h1,h2,.disp{font-family:var(--disp);letter-spacing:.02em}
   <button class="pri" id="bNew">Play vs AI</button>
   <button id="bTexts">Card texts</button>
   <button id="bRules">How to play</button>
+  <div class="orient" id="orientBox" style="display:none"><span>Screen</span><div class="oseg" id="orientSeg"><button data-o="auto">Auto</button><button data-o="portrait">Portrait</button><button data-o="landscape">Landscape</button></div></div>
   <p class="status" id="textStatus"></p>
   <p class="status" id="buildInfo"></p>
 </section>
