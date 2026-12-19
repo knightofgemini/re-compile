@@ -38,6 +38,7 @@ h1,h2,.disp{font-family:var(--disp);letter-spacing:.02em}
   <button id="bTexts">Card texts</button>
   <button id="bRules">How to play</button>
   <p class="status" id="textStatus"></p>
+  <p class="status" id="buildInfo"></p>
 </section>
 
 <style>
@@ -271,6 +272,11 @@ h1,h2,.disp{font-family:var(--disp);letter-spacing:.02em}
 <div id="sheet"><div class="in" id="sheetIn"></div></div>
 
 <style>
+#upd{position:fixed;inset:0;z-index:50;background:#000a;display:flex;align-items:center;justify-content:center;padding:24px;animation:fade .2s}
+#upd .ub{background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:20px;width:min(420px,100%);animation:pop .2s}
+#upd h3{margin:0 0 8px;font-family:var(--disp);font-size:20px;color:var(--me)}
+#upd p{margin:0 0 16px;color:var(--dim)}
+#upd .ur{display:flex;gap:8px}#upd .ur button{flex:1}
 /* landscape phones */
 @media (orientation:landscape) and (max-height:620px){
   #game.on{display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,32%);grid-template-rows:auto auto minmax(0,1fr) auto;grid-template-areas:"hdr panel" "opi panel" "board hand" "mei hand"}
@@ -294,7 +300,7 @@ h1,h2,.disp{font-family:var(--disp);letter-spacing:.02em}
   .hc{width:calc(33.33% - 4px)}
 }
 </style>
-<script>window.COMPILE_CARDS=/*CARDS*/;</script>
+<script>window.APP_BUILD=/*BUILD*/;window.COMPILE_CARDS=/*CARDS*/;</script>
 <script>/*ENGINE*/</script>
 <script>/*UI*/</script>
 </body>

@@ -1,0 +1,96 @@
+name: App (build and publish)
+# Push to main: tests, builds the APK and publishes it in the release "latest" (Compile.apk).
+#   The release is called "Compile · build N"; the app compares N with its own build number and,
+#   if newer, offers to download and install the update.
+# Push to any other branch: tests and builds only (APK in the run's artifacts, nothing published).
+# Manual run with "prova": builds a test APK in the pre-release "prova" (build 0: no update notice),
+#   without touching "latest".
+# Every APK is signed with the same key (android-keys/debug.keystore), so each version installs over
+# the previous one. DO NOT change the key.
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      prova: { description: "Test only: publish in the pre-release 'prova', not in 'latest'", type: boolean, default: false }
+permissions:
+  contents: write
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PUBLISH: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || !inputs.prova) }}
+      PROVA: ${{ github.event_name == 'workflow_dispatch' && inputs.prova }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+
+      - name: Install
+        run: npm install --no-audit --no-fund
+
+      - name: Test engine
+        run: npm test
+
+      - name: Version number
+        run: |
+          VC=${{ github.run_number }}
+          if [ "$PROVA" = "true" ]; then BUILD=0; else BUILD=$VC; fi
+          echo "VC=$VC" >> $GITHUB_ENV
+          echo "APP_BUILD=$BUILD" >> $GITHUB_ENV
+          echo "versionCode $VC, build $BUILD"
+
+      - name: Build web app
+        run: npm run build
+
+      - name: Create Android project
+        run: |
+          npx cap add android
+          npx cap sync android
+          sed -i -E "s/versionCode [0-9]+/versionCode $VC/; s/versionName \"[^\"]*\"/versionName \"1.0.$VC\"/" android/app/build.gradle
+          grep -E "versionCode|versionName" android/app/build.gradle
+
+      - name: Fixed signing key
+        run: |
+          mkdir -p ~/.android
+          cp android-keys/debug.keystore ~/.android/debug.keystore
+
+      - name: Build APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../Compile.apk
+
+      - name: Check signature (must always be the same key)
+        run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          GOT=$($BT/apksigner verify --print-certs Compile.apk | grep -m1 "certificate SHA-256 digest" | awk '{print $NF}')
+          WANT=$(keytool -list -v -keystore android-keys/debug.keystore -storepass android -alias androiddebugkey | grep -m1 "SHA256:" | awk '{print $2}' | tr -d ':' | tr 'A-F' 'a-f')
+          echo "APK: $GOT"; echo "key: $WANT"
+          test -n "$GOT" && test "$GOT" = "$WANT"
+
+      - uses: actions/upload-artifact@v4
+        with: { name: compile-apk, path: Compile.apk, retention-days: 14 }
+
+      - name: Publish in release "latest"
+        if: env.PUBLISH == 'true'
+        run: |
+          gh release delete latest --repo "${{ github.repository }}" --yes --cleanup-tag || true
+          sleep 5
+          gh release create latest Compile.apk --repo "${{ github.repository }}" --title "Compile · build $VC" --notes "Download Compile.apk and install it on your phone. build: $VC" --target "${{ github.sha }}"
+
+      - name: Publish in pre-release "prova"
+        if: env.PROVA == 'true'
+        run: |
+          mv Compile.apk Compile-prova.apk
+          gh release delete prova --repo "${{ github.repository }}" --yes --cleanup-tag || true
+          sleep 3
+          gh release create prova Compile-prova.apk --repo "${{ github.repository }}" --prerelease --latest=false --title "Compile (test) · ${{ github.ref_name }} · ${{ github.run_number }}" --notes "Test APK of branch ${{ github.ref_name }}. It installs over the app; no update notice." --target "${{ github.sha }}"

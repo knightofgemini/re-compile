@@ -4,13 +4,19 @@ App per giocare a **Compile: Main 1** sul telefono contro un avversario controll
 
 ## Scaricare l'APK
 
-Ogni push su GitHub avvia la compilazione automatica dell'app.
+Link fisso all'ultima versione: **https://github.com/knightofgemini/re-compile/releases/download/latest/Compile.apk**
 
-1. Apri la scheda **Actions** del repository e scegli l'ultima esecuzione di *Build Android APK*.
-2. In fondo alla pagina, sotto **Artifacts**, scarica `compile-apk`: è uno zip che contiene `compile-debug.apk`.
-3. Installa l'APK sul telefono, consentendo l'installazione da origini sconosciute.
+## Aggiornamenti
 
-Per ricompilare senza fare modifiche: *Actions → Build Android APK → Run workflow*.
+Funzionano come in Digital Gate:
+
+1. ogni push su `main` prova il motore, costruisce l'APK e lo pubblica nella release **latest** (`Compile · build N`);
+2. all'avvio l'app controlla quella release: se la build è più recente della sua, mostra *New version available*;
+3. con *Install* l'APK si scarica dal browser del telefono e si installa sopra l'app.
+
+Tutti gli APK sono firmati con la stessa chiave (`android-keys/debug.keystore`), quindi ogni versione si installa sopra la precedente. **Non cambiare la chiave.**
+
+I push su altri rami costruiscono soltanto, senza pubblicare (l'APK resta negli artifact dell'esecuzione). Per un APK di prova senza toccare *latest*: *Actions → App (build and publish) → Run workflow* con **prova** attivo; esce nella pre-release *prova* e non mostra avvisi di aggiornamento.
 
 ## Testi delle carte
 
@@ -30,7 +36,8 @@ Una volta importati gli originali, i testi provvisori non vengono più mostrati.
 | `src/cards-placeholder.json` | Valori delle carte e testi provvisori |
 | `scripts/build.mjs` | Crea `www/index.html`, un'unica pagina con tutto dentro |
 | `tests/engine.test.js` | Migliaia di partite automatiche per controllare il motore |
-| `.github/workflows/android.yml` | Compila l'APK con Capacitor |
+| `.github/workflows/build.yml` | Prova, compila e pubblica l'APK |
+| `android-keys/debug.keystore` | Chiave fissa di firma degli APK |
 
 ## Sviluppo sul PC (facoltativo)
 

@@ -645,5 +645,41 @@
     );
   }
 
+  // ---------- app updates (Android app only) ----------
+  // At start-up the app looks at the GitHub release "latest": if its build number is higher than this
+  // app's, it offers to download the new APK (opened in the phone's browser, then installed over this one).
+  const BUILD = +window.APP_BUILD || 0;
+  const RELEASE_API = "https://api.github.com/repos/knightofgemini/re-compile/releases/tags/latest";
+  const APK_URL = "https://github.com/knightofgemini/re-compile/releases/download/latest/Compile.apk";
+  $("buildInfo").textContent = BUILD ? "Build " + BUILD : "";
+  const isApp = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  if (isApp && BUILD) {
+    setTimeout(() => {
+      fetch(RELEASE_API, { headers: { Accept: "application/vnd.github+json" } })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j) => {
+          if (!j) return;
+          const m = String((j.name || "") + " " + (j.body || "")).match(/build[:\s]+(\d+)/i);
+          const latest = m ? +m[1] : 0;
+          const asset = (j.assets || []).find((a) => /\.apk$/i.test(a.name));
+          if (!latest || latest <= BUILD || !asset || asset.state !== "uploaded") return;
+          showUpdate(latest, asset.browser_download_url || APK_URL);
+        })
+        .catch(() => {});
+    }, 1500);
+  }
+  function showUpdate(latest, url) {
+    const box = document.createElement("div");
+    box.id = "upd";
+    box.innerHTML = `<div class="ub"><h3>New version available</h3><p>Build ${latest} is out (you have build ${BUILD}). Download and install it now?</p><div class="ur"><button data-u="later">Later</button><button class="pri" data-u="go">Install</button></div></div>`;
+    document.body.appendChild(box);
+    box.onclick = (ev) => {
+      const b = ev.target.closest("button");
+      if (!b && ev.target !== box) return;
+      box.remove();
+      if (b && b.dataset.u === "go") location.href = url;
+    };
+  }
+
   refreshTextStatus();
 }
