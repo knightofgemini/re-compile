@@ -270,6 +270,30 @@ h1,h2,.disp{font-family:var(--disp);letter-spacing:.02em}
 
 <div id="sheet"><div class="in" id="sheetIn"></div></div>
 
+<style>
+/* landscape phones */
+@media (orientation:landscape) and (max-height:620px){
+  #game.on{display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,32%);grid-template-rows:auto auto minmax(0,1fr) auto;grid-template-areas:"hdr panel" "opi panel" "board hand" "mei hand"}
+  #hdr{grid-area:hdr;padding:3px 8px}#hdr button{min-height:32px}
+  #opInfo{grid-area:opi}#board{grid-area:board}#meInfo{grid-area:mei}
+  #panel{grid-area:panel;border-top:0;border-left:1px solid var(--line);min-height:0;padding:6px 8px}
+  #pbtn button{min-height:34px}
+  #hand{grid-area:hand;border-left:1px solid var(--line);min-height:0;flex-wrap:wrap;align-content:flex-start;overflow-x:hidden;overflow-y:auto;padding:8px 8px calc(8px + env(safe-area-inset-bottom));scroll-snap-type:none}
+  .hc{width:calc(50% - 3px);height:148px}
+  .card.big .ch{height:20px}.zr{height:14px}
+  #toast{top:30%;left:34%}
+  .zc{max-height:calc(100dvh - 30px);overflow:auto}
+  #zoom{padding:12px}
+  #menu{justify-content:flex-start;overflow:auto;padding-top:16px}
+  #menu h1{font-size:40px}
+  #draft .grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+  #sheet .in{max-height:92%;width:min(560px,100%);margin:0 auto}
+}
+@media (orientation:landscape) and (max-height:620px) and (min-width:900px){
+  #draft .grid{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .hc{width:calc(33.33% - 4px)}
+}
+</style>
 <script>window.COMPILE_CARDS=/*CARDS*/;</script>
 <script>/*ENGINE*/</script>
 <script>/*UI*/</script>
