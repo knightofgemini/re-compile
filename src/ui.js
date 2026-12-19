@@ -107,6 +107,186 @@
     $("tMsg").className = "";
   };
 
+  // ---------- card images (kept on this device) ----------
+  // Scans of the real cards: downloaded on the phone, cut out of the sheets and stored in IndexedDB.
+  // Nothing is shipped in the app or the repository.
+  const IMG = {}; // id -> data URL
+  const MAIN1 = E.PROTOCOLS;
+  const SHEET = (p) => `https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/${p}/CommandSheet.png`;
+  const SHEET_VALUES = { Gravity: [0, 1, 2, 4, 5, 6], Metal: [0, 1, 2, 3, 5, 6] };
+  function idb() {
+    return new Promise((res, rej) => {
+      const r = indexedDB.open("compile-images", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("img");
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+  }
+  async function idbAll() {
+    const db = await idb();
+    return new Promise((res) => {
+      const out = {};
+      const tx = db.transaction("img", "readonly");
+      const st = tx.objectStore("img");
+      const c = st.openCursor();
+      c.onsuccess = () => {
+        const cur = c.result;
+        if (cur) {
+          out[cur.key] = cur.value;
+          cur.continue();
+        } else res(out);
+      };
+      c.onerror = () => res(out);
+    });
+  }
+  async function idbPutMany(map) {
+    const db = await idb();
+    await new Promise((res, rej) => {
+      const tx = db.transaction("img", "readwrite");
+      const st = tx.objectStore("img");
+      for (const k in map) st.put(map[k], k);
+      tx.oncomplete = res;
+      tx.onerror = () => rej(tx.error);
+    });
+  }
+  async function idbClear() {
+    const db = await idb();
+    await new Promise((res) => {
+      const tx = db.transaction("img", "readwrite");
+      tx.objectStore("img").clear();
+      tx.oncomplete = res;
+      tx.onerror = res;
+    });
+  }
+  const hasScans = () => Object.keys(IMG).length > 0;
+  function refreshImgStatus() {
+    const n = Object.keys(IMG).length;
+    $("iState").innerHTML = n ? `<span class="ok">Card scans in use for ${n} of 72 cards.</span>` : "Cards are drawn by the app. Download the scans of the real cards below.";
+  }
+  function progress(v) {
+    $("iBar").style.display = v == null ? "none" : "";
+    $("iBar").firstElementChild.style.width = Math.round((v || 0) * 100) + "%";
+  }
+  async function cutSheet(url, cols, rows, cells) {
+    // cells: [{index, id}] -> {id: dataURL}
+    const r = await fetch(url, { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status + " for " + url.split("/").slice(-2).join("/"));
+    const bmp = await createImageBitmap(await r.blob());
+    const cw = bmp.width / cols,
+      ch = bmp.height / rows;
+    const W = 375,
+      H = Math.round((W * ch) / cw);
+    const cv = document.createElement("canvas");
+    cv.width = W;
+    cv.height = H;
+    const g = cv.getContext("2d");
+    const out = {};
+    for (const { index, id } of cells) {
+      const x = (index % cols) * cw,
+        y = Math.floor(index / cols) * ch;
+      g.clearRect(0, 0, W, H);
+      g.drawImage(bmp, x, y, cw, ch, 0, 0, W, H);
+      out[id] = cv.toDataURL("image/jpeg", 0.86);
+    }
+    if (bmp.close) bmp.close();
+    return out;
+  }
+  async function importSheets(jobs) {
+    // jobs: [{url, cols, rows, cells}]
+    $("iMsg").className = "";
+    let done = 0,
+      got = {};
+    progress(0);
+    for (const j of jobs) {
+      $("iMsg").textContent = `Downloading ${done + 1} of ${jobs.length}…`;
+      const part = await cutSheet(j.url, j.cols, j.rows, j.cells);
+      Object.assign(got, part);
+      await idbPutMany(part);
+      Object.assign(IMG, part);
+      done++;
+      progress(done / jobs.length);
+    }
+    progress(null);
+    refreshImgStatus();
+    return Object.keys(got).length;
+  }
+  $("bImgFetch").onclick = async () => {
+    const jobs = MAIN1.map((p) => {
+      const vals = SHEET_VALUES[p] || [0, 1, 2, 3, 4, 5];
+      return { url: SHEET(p), cols: 3, rows: 2, cells: vals.map((v, i) => ({ index: i, id: p.toLowerCase() + "-" + v })) };
+    });
+    try {
+      const n = await importSheets(jobs);
+      $("iMsg").textContent = "Done: " + n + " card images saved on this device.";
+      $("iMsg").className = "ok";
+    } catch (e) {
+      progress(null);
+      $("iMsg").textContent = "Download failed (" + e.message + "). In this preview downloads may be blocked: try it in the Android app.";
+      $("iMsg").className = "bad";
+    }
+  };
+  function jobsFromTTS(text) {
+    const d = JSON.parse(text);
+    const cards = [];
+    (function walk(o) {
+      if (Array.isArray(o)) o.forEach(walk);
+      else if (o && typeof o === "object") {
+        if ((o.Name === "Card" || o.Name === "CardCustom") && o.CustomDeck) cards.push(o);
+        for (const k in o) if (o[k] && typeof o[k] === "object") walk(o[k]);
+      }
+    })(d);
+    const sheets = {};
+    for (const c of cards) {
+      const proto = MAIN1.find((p) => p.toLowerCase() === String(c.Nickname || "").trim().toLowerCase());
+      const val = parseInt(String(c.Description || "").trim(), 10);
+      if (!proto || isNaN(val) || (c.Tags && !c.Tags.includes("Card"))) continue;
+      const id = proto.toLowerCase() + "-" + val;
+      if (!E.DEF[id]) continue;
+      const deckId = Math.floor(c.CardID / 100);
+      const deck = c.CustomDeck[deckId] || c.CustomDeck[String(deckId)] || Object.values(c.CustomDeck)[0];
+      if (!deck || !deck.FaceURL) continue;
+      const key = deck.FaceURL;
+      if (!sheets[key]) sheets[key] = { url: key, cols: deck.NumWidth || 1, rows: deck.NumHeight || 1, cells: [] };
+      if (!sheets[key].cells.some((x) => x.id === id)) sheets[key].cells.push({ index: c.CardID % 100, id });
+    }
+    const jobs = Object.values(sheets);
+    const n = jobs.reduce((a, j) => a + j.cells.length, 0);
+    if (!n) throw new Error("No Main 1 cards found in this file.");
+    return jobs;
+  }
+  $("bImgFile").onclick = () => $("imgFileIn").click();
+  $("imgFileIn").onchange = async (ev) => {
+    const f = ev.target.files[0];
+    ev.target.value = "";
+    if (!f) return;
+    try {
+      const n = await importSheets(jobsFromTTS(await f.text()));
+      $("iMsg").textContent = "Done: " + n + " card images saved on this device.";
+      $("iMsg").className = "ok";
+    } catch (e) {
+      progress(null);
+      $("iMsg").textContent = e.message;
+      $("iMsg").className = "bad";
+    }
+  };
+  $("bImgClear").onclick = async () => {
+    for (const k in IMG) delete IMG[k];
+    try {
+      await idbClear();
+    } catch (e) {}
+    refreshImgStatus();
+    $("iMsg").textContent = "Card images removed.";
+    $("iMsg").className = "";
+  };
+  idbAll()
+    .then((m) => {
+      Object.assign(IMG, m);
+      refreshImgStatus();
+      if (G) render();
+    })
+    .catch(() => refreshImgStatus());
+  refreshImgStatus();
+
   // ---------- navigation ----------
   function go(id) {
     document.querySelectorAll(".screen").forEach((s) => s.classList.toggle("on", s.id === id));
@@ -306,6 +486,16 @@
     }
     const v = E.cardValue(s, p, l, c);
     const d = E.DEF[c.id];
+    if (c.up && IMG[c.id]) {
+      const z = zones(c.id, { up: true, covered });
+      cls.push("scan");
+      if (covered) {
+        cls.push("cov");
+        return `<div class="${cls.join(" ")}" style="--c:${col(c.id)}${sc}" data-uid="${c.uid}"><div class="sc" style="background-image:url('${IMG[c.id]}')"></div>${z.top === "on" ? '<span class="bdg">TOP</span>' : ""}</div>`;
+      }
+      const ov = (k, cl) => `<div class="zo ${cl} ${z[k] === "off" ? "off" : ""} ${src && src.uid === c.uid && src.zone === k ? "lit" : ""}" data-z="${k}"></div>`;
+      return `<div class="${cls.join(" ")}" style="--c:${col(c.id)}${sc}" data-uid="${c.uid}"><img src="${IMG[c.id]}" alt="${esc(E.name(c.id))}">${ov("top", "t")}${ov("middle", "m")}${ov("bottom", "b")}</div>`;
+    }
     let head, body = "";
     if (c.up) {
       head = `<span class="v">${d.value}</span><span class="n">${esc(d.protocol)}</span>`;
@@ -324,6 +514,7 @@
     return `<div class="${cls.join(" ")}" style="--c:${color}${sc}" data-uid="${c.uid}"><div class="ch">${head}</div>${body}</div>`;
   }
   function handCardHTML(c, cls) {
+    if (IMG[c.id]) return `<div class="${cls.concat("scan").join(" ")}" style="--c:${col(c.id)}" data-h="${c.uid}"><img src="${IMG[c.id]}" alt="${esc(E.name(c.id))}"></div>`;
     const t = textOf(c.id);
     const d = E.DEF[c.id];
     const zone = (k, letter, cl) =>
@@ -374,6 +565,7 @@
       h += `<div class="col me ${tlines.includes(l) ? "tline" : ""}" data-line="${l}" data-p="0">${st.map((c, i) => cardHTML(s, 0, l, c, i, st.length)).join("")}</div>`;
     }
     $("board").innerHTML = h;
+    $("board").classList.toggle("scans", hasScans());
     document.querySelectorAll(".col.me").forEach((c) => (c.scrollTop = c.scrollHeight));
     document.querySelectorAll(".col.op").forEach((c) => (c.scrollTop = -c.scrollHeight));
 
@@ -415,7 +607,7 @@
         if (el) {
           el.style.setProperty("--sc", ZC[e.zone]);
           later(el, "a-act");
-          const zr = el.querySelector(`.zr[data-z="${e.zone}"]`);
+          const zr = el.querySelector(`.zr[data-z="${e.zone}"], .zo[data-z="${e.zone}"]`);
           if (zr) later(zr, "a-zone");
         }
       } else if (e.t === "delete" || e.t === "return") {
@@ -732,6 +924,12 @@
       middle: where.inHand ? "when played face-up" : !where.up ? "off · face-down" : where.covered ? "covered" : "on play, flip or uncover",
       bottom: where.inHand ? "while uncovered" : !where.up ? "off · face-down" : where.covered ? "off · covered" : "active",
     };
+    if (IMG[id]) {
+      const ov = (k, cl) => `<div class="zo ${cl} ${!where.inHand && z[k] === "off" ? "off" : ""}"></div>`;
+      const chip = (k, cl, label) =>
+        t[k] ? `<span class="${!where.inHand && z[k] === "on" ? "on" : ""}" style="--zc:var(--z${cl})"><b>${label}</b>${status[k]}</span>` : "";
+      return `<div class="zc scanz"><div class="zimg"><img src="${IMG[id]}" alt="${esc(E.name(id))}">${ov("top", "t")}${ov("middle", "m")}${ov("bottom", "b")}</div><div class="zst">${chip("top", "t", "TOP")}${chip("middle", "m", "MID")}${chip("bottom", "b", "BOT")}</div>${where.foot ? `<div class="foot">${where.foot}</div>` : ""}</div>`;
+    }
     const box = (k, cl, label) =>
       `<div class="zz ${cl} ${t[k] ? "" : "none"}"><div class="lab"><i>${label}</i>${t[k] ? `<em class="${z[k] === "on" && !where.inHand ? "on" : ""}">${status[k]}</em>` : ""}</div><p>${t[k] || "No effect."}</p></div>`;
     return `<div class="zc" style="--c:${col(id)}"><div class="zh"><b>${d.value}</b><span style="color:${col(id)}">${esc(d.protocol)}</span></div>${box("top", "t", "TOP")}${box("middle", "m", "MIDDLE")}${box("bottom", "b", "BOTTOM")}${where.foot ? `<div class="foot">${where.foot}</div>` : ""}</div>`;
