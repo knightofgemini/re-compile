@@ -1,7 +1,45 @@
-import {test} from 'node:test';
-import assert from 'node:assert/strict';
-import {createGame,endTurn,play,legal,chooseAi,total,MAX_ROUNDS} from '../dist/engine.js';
-test('validazione costo, turno, e azioni non valide',()=>{let s=createGame();assert.equal(s.players[0].hand.length,4);let c=s.players[0].hand[0];assert.equal(play(s,1,s.players[1].hand[0].uid,0),false);assert.equal(play(s,0,c.uid,99),false);assert.equal(play(s,0,c.uid,0),true);assert.equal(s.players[0].energy,2-c.cost);assert.equal(play(s,0,c.uid,0),false);assert.equal(s.nodes[0][0].length,1);});
-test('effetti: disturbo, scudo, specchio, potenziamento e pesca',()=>{let s=createGame();s.players[0].hand=[{uid:'s',name:'Scudo',cost:1,power:2,effect:'shield'}];play(s,0,'s',0);endTurn(s,0);s.players[1].hand=[{uid:'j',name:'Jam',cost:1,power:1,effect:'jam'},{uid:'j2',name:'Jam2',cost:1,power:1,effect:'jam'}];play(s,1,'j',0);assert.equal(total(s,0,0),2);assert.equal(s.nodes[0][0][0].shield,false);play(s,1,'j2',0);assert.equal(total(s,0,0),0);let t=createGame();t.nodes[0][1].push({power:2});t.players[0].hand=[{uid:'m',name:'Mirror',cost:1,power:1,effect:'mirror'},{uid:'b',name:'Boost',cost:1,power:1,effect:'boost'}];play(t,0,'m',0);play(t,0,'b',0);assert.equal(total(t,0,0),5);});
-test('valutazione punteggio, reset e alternanza',()=>{let s=createGame();s.nodes[0][0].push({power:3});s.nodes[1][1].push({power:3});endTurn(s,0);endTurn(s,1);assert.deepEqual(s.players.map(p=>p.score),[1,1]);assert.equal(s.round,2);assert.equal(s.active,1);assert.equal(s.nodes.flat(2).length,0);});
-test('partite complete su tutte le difficoltà',()=>{for(const d of ['easy','normal','hard'])for(let k=0;k<100;k++){let s=createGame(d);let count=0;while(!s.over&&count++<200){let p=s.active;let a=p?chooseAi(s):legal(s,0)[0];if(a)assert.equal(play(s,p,a.uid,a.node),true);else assert.equal(endTurn(s,p),true);}assert.equal(s.over,true);assert.ok(s.round<=MAX_ROUNDS);assert.ok([-1,0,1].includes(s.winner));assert.ok(s.players.every(p=>p.energy>=0));}});
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+globalThis.COMPILE_CARDS = JSON.parse(readFileSync(new URL("../src/cards-placeholder.json", import.meta.url), "utf8")).cards;
+await import("../src/engine.js");
+const E = globalThis.Engine;
+
+function protos() {
+  const a = E.PROTOCOLS.slice().sort(() => Math.random() - 0.5);
+  return [a.slice(0, 3), a.slice(3, 6)];
+}
+function play(choosers, seed) {
+  const s = E.newGame({ seed, protocols: protos(), first: seed % 2 });
+  const g = E.game(s);
+  let r = g.next(), steps = 0;
+  while (!r.done) {
+    assert.ok(++steps < 20000, "too many steps");
+    r = g.next(choosers[r.value.player](s, r.value));
+    const all = [...(s.limbo || [])];
+    for (const P of s.players) { all.push(...P.deck, ...P.hand, ...P.trash); P.lines.forEach((l) => all.push(...l)); }
+    assert.equal(all.length, 36, "every card must stay in the game");
+    assert.equal(new Set(all.map((c) => c.uid)).size, 36, "no duplicated cards");
+  }
+  return s;
+}
+
+test("72 cards, 12 protocols, 6 cards each", () => {
+  assert.equal(E.CARDS.length, 72);
+  assert.equal(E.PROTOCOLS.length, 12);
+  for (const p of E.PROTOCOLS) assert.equal(E.CARDS.filter((c) => c.protocol === p).length, 6);
+});
+
+test("1000 random games finish without errors", () => {
+  for (let i = 1; i <= 1000; i++) {
+    const s = play([E.randomChoose, E.randomChoose], i * 7919);
+    assert.ok(s.winner === 0 || s.winner === 1);
+  }
+});
+
+test("AI beats random play", () => {
+  let wins = 0;
+  for (let i = 1; i <= 50; i++) if (play([E.aiChoose, E.randomChoose], i * 104729).winner === 0) wins++;
+  assert.ok(wins >= 45, "AI won only " + wins + "/50");
+});

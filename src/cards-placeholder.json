@@ -1,0 +1,583 @@
+{
+ "game": "Compile: Main 1",
+ "version": 2,
+ "note": "Placeholder texts written in our own words, same mechanics as the real cards. A face-down card is worth 2 unless an effect says otherwise. Shown only until the original texts are imported in the app; after that they are never displayed.",
+ "cards": [
+  {
+   "id": "darkness-0",
+   "protocol": "Darkness",
+   "value": 0,
+   "top": "",
+   "middle": "You draw 3. Then move one of the opponent's covered cards to a different line.",
+   "bottom": ""
+  },
+  {
+   "id": "darkness-1",
+   "protocol": "Darkness",
+   "value": 1,
+   "top": "",
+   "middle": "Turn over one opposing card; you may then move it to another line.",
+   "bottom": ""
+  },
+  {
+   "id": "darkness-2",
+   "protocol": "Darkness",
+   "value": 2,
+   "top": "Face-down cards in your stack here count as 4.",
+   "middle": "Optionally turn over one covered card in this line.",
+   "bottom": ""
+  },
+  {
+   "id": "darkness-3",
+   "protocol": "Darkness",
+   "value": 3,
+   "top": "",
+   "middle": "Put a card from your hand face-down into a line other than this one.",
+   "bottom": ""
+  },
+  {
+   "id": "darkness-4",
+   "protocol": "Darkness",
+   "value": 4,
+   "top": "",
+   "middle": "Move any one face-down card to another line.",
+   "bottom": ""
+  },
+  {
+   "id": "darkness-5",
+   "protocol": "Darkness",
+   "value": 5,
+   "top": "",
+   "middle": "Throw away 1 card from your hand.",
+   "bottom": ""
+  },
+  {
+   "id": "death-0",
+   "protocol": "Death",
+   "value": 0,
+   "top": "",
+   "middle": "Remove one card from each of the two other lines.",
+   "bottom": ""
+  },
+  {
+   "id": "death-1",
+   "protocol": "Death",
+   "value": 1,
+   "top": "Start: optionally draw 1; if so, remove another card and then remove this one.",
+   "middle": "",
+   "bottom": ""
+  },
+  {
+   "id": "death-2",
+   "protocol": "Death",
+   "value": 2,
+   "top": "",
+   "middle": "Pick a line; every card there worth 1 or 2 is removed.",
+   "bottom": ""
+  },
+  {
+   "id": "death-3",
+   "protocol": "Death",
+   "value": 3,
+   "top": "",
+   "middle": "Remove any one face-down card.",
+   "bottom": ""
+  },
+  {
+   "id": "death-4",
+   "protocol": "Death",
+   "value": 4,
+   "top": "",
+   "middle": "Remove any one card worth 0 or 1.",
+   "bottom": ""
+  },
+  {
+   "id": "death-5",
+   "protocol": "Death",
+   "value": 5,
+   "top": "",
+   "middle": "Throw away 1 card from your hand.",
+   "bottom": ""
+  },
+  {
+   "id": "fire-0",
+   "protocol": "Fire",
+   "value": 0,
+   "top": "",
+   "middle": "Turn over another card, then draw 2.",
+   "bottom": "Before something covers this: draw 1 and turn over another card."
+  },
+  {
+   "id": "fire-1",
+   "protocol": "Fire",
+   "value": 1,
+   "top": "",
+   "middle": "If you throw away 1 card from hand, remove a card.",
+   "bottom": ""
+  },
+  {
+   "id": "fire-2",
+   "protocol": "Fire",
+   "value": 2,
+   "top": "",
+   "middle": "If you throw away 1 card from hand, send a card back to its owner's hand.",
+   "bottom": ""
+  },
+  {
+   "id": "fire-3",
+   "protocol": "Fire",
+   "value": 3,
+   "top": "",
+   "middle": "",
+   "bottom": "End: optionally throw away 1 card from hand to turn over a card."
+  },
+  {
+   "id": "fire-4",
+   "protocol": "Fire",
+   "value": 4,
+   "top": "",
+   "middle": "Throw away one or more cards from hand, then draw that many plus one.",
+   "bottom": ""
+  },
+  {
+   "id": "fire-5",
+   "protocol": "Fire",
+   "value": 5,
+   "top": "",
+   "middle": "Throw away 1 card from your hand.",
+   "bottom": ""
+  },
+  {
+   "id": "gravity-0",
+   "protocol": "Gravity",
+   "value": 0,
+   "top": "",
+   "middle": "For each 2 cards in this line, slide your deck's top card face-down beneath this one.",
+   "bottom": ""
+  },
+  {
+   "id": "gravity-1",
+   "protocol": "Gravity",
+   "value": 1,
+   "top": "",
+   "middle": "Draw 2, then move a card into or out of this line.",
+   "bottom": ""
+  },
+  {
+   "id": "gravity-2",
+   "protocol": "Gravity",
+   "value": 2,
+   "top": "",
+   "middle": "Turn over a card and bring it into this line.",
+   "bottom": ""
+  },
+  {
+   "id": "gravity-4",
+   "protocol": "Gravity",
+   "value": 4,
+   "top": "",
+   "middle": "Bring any one face-down card into this line.",
+   "bottom": ""
+  },
+  {
+   "id": "gravity-5",
+   "protocol": "Gravity",
+   "value": 5,
+   "top": "",
+   "middle": "Throw away 1 card from your hand.",
+   "bottom": ""
+  },
+  {
+   "id": "gravity-6",
+   "protocol": "Gravity",
+   "value": 6,
+   "top": "",
+   "middle": "The opponent puts their deck's top card face-down in this line.",
+   "bottom": ""
+  },
+  {
+   "id": "life-0",
+   "protocol": "Life",
+   "value": 0,
+   "top": "",
+   "middle": "In each line holding one of your cards, put your deck's top card there face-down.",
+   "bottom": "Before something covers this: remove this card."
+  },
+  {
+   "id": "life-1",
+   "protocol": "Life",
+   "value": 1,
+   "top": "",
+   "middle": "Turn over a card, twice (the same card may be chosen again).",
+   "bottom": ""
+  },
+  {
+   "id": "life-2",
+   "protocol": "Life",
+   "value": 2,
+   "top": "",
+   "middle": "Draw 1, then optionally turn a face-down card face-up or down.",
+   "bottom": ""
+  },
+  {
+   "id": "life-3",
+   "protocol": "Life",
+   "value": 3,
+   "top": "",
+   "middle": "",
+   "bottom": "Before something covers this: put your deck's top card face-down in another line."
+  },
+  {
+   "id": "life-4",
+   "protocol": "Life",
+   "value": 4,
+   "top": "",
+   "middle": "Draw 1 if this card sits on top of another card.",
+   "bottom": ""
+  },
+  {
+   "id": "life-5",
+   "protocol": "Life",
+   "value": 5,
+   "top": "",
+   "middle": "Throw away 1 card from your hand.",
+   "bottom": ""
+  },
+  {
+   "id": "light-0",
+   "protocol": "Light",
+   "value": 0,
+   "top": "",
+   "middle": "Turn over a card, then draw as many cards as its value.",
+   "bottom": ""
+  },
+  {
+   "id": "light-1",
+   "protocol": "Light",
+   "value": 1,
+   "top": "",
+   "middle": "",
+   "bottom": "End: you draw 1."
+  },
+  {
+   "id": "light-2",
+   "protocol": "Light",
+   "value": 2,
+   "top": "",
+   "middle": "Draw 2. Show a face-down card; you may then move it or turn it over.",
+   "bottom": ""
+  },
+  {
+   "id": "light-3",
+   "protocol": "Light",
+   "value": 3,
+   "top": "",
+   "middle": "Every face-down card in this line moves together into one other line.",
+   "bottom": ""
+  },
+  {
+   "id": "light-4",
+   "protocol": "Light",
+   "value": 4,
+   "top": "",
+   "middle": "The opponent shows you their hand.",
+   "bottom": ""
+  },
+  {
+   "id": "light-5",
+   "protocol": "Light",
+   "value": 5,
+   "top": "",
+   "middle": "Throw away 1 card from your hand.",
+   "bottom": ""
+  },
+  {
+   "id": "metal-0",
+   "protocol": "Metal",
+   "value": 0,
+   "top": "Opponent's total in this line counts 2 less.",
+   "middle": "Turn over a card.",
+   "bottom": ""
+  },
+  {
+   "id": "metal-1",
+   "protocol": "Metal",
+   "value": 1,
+   "top": "",
+   "middle": "Draw 2. The opponent may not compile on their next turn.",
+   "bottom": ""
+  },
+  {
+   "id": "metal-2",
+   "protocol": "Metal",
+   "value": 2,
+   "top": "The opponent may not place face-down cards in this line.",
+   "middle": "",
+   "bottom": ""
+  },
+  {
+   "id": "metal-3",
+   "protocol": "Metal",
+   "value": 3,
+   "top": "",
+   "middle": "Draw 1. Then clear every card from one other line holding 8+ cards.",
+   "bottom": ""
+  },
+  {
+   "id": "metal-5",
+   "protocol": "Metal",
+   "value": 5,
+   "top": "",
+   "middle": "Throw away 1 card from your hand.",
+   "bottom": ""
+  },
+  {
+   "id": "metal-6",
+   "protocol": "Metal",
+   "value": 6,
+   "top": "Before this would be covered or turned over: remove this card.",
+   "middle": "",
+   "bottom": ""
+  },
+  {
+   "id": "plague-0",
+   "protocol": "Plague",
+   "value": 0,
+   "top": "",
+   "middle": "The opponent throws away 1 card from hand.",
+   "bottom": "The opponent may not play cards into this line."
+  },
+  {
+   "id": "plague-1",
+   "protocol": "Plague",
+   "value": 1,
+   "top": "Whenever the opponent throws away cards: you draw 1.",
+   "middle": "The opponent throws away 1 card from hand.",
+   "bottom": ""
+  },
+  {
+   "id": "plague-2",
+   "protocol": "Plague",
+   "value": 2,
+   "top": "",
+   "middle": "Throw away one or more cards; the opponent throws away one more than you did.",
+   "bottom": ""
+  },
+  {
+   "id": "plague-3",
+   "protocol": "Plague",
+   "value": 3,
+   "top": "",
+   "middle": "Every other face-up card is turned face-down.",
+   "bottom": ""
+  },
+  {
+   "id": "plague-4",
+   "protocol": "Plague",
+   "value": 4,
+   "top": "",
+   "middle": "",
+   "bottom": "End: the opponent removes one of their own face-down cards; then you may turn this over."
+  },
+  {
+   "id": "plague-5",
+   "protocol": "Plague",
+   "value": 5,
+   "top": "",
+   "middle": "Throw away 1 card from your hand.",
+   "bottom": ""
+  },
+  {
+   "id": "psychic-0",
+   "protocol": "Psychic",
+   "value": 0,
+   "top": "",
+   "middle": "Draw 2. The opponent throws away 2 cards, then shows you their hand.",
+   "bottom": ""
+  },
+  {
+   "id": "psychic-1",
+   "protocol": "Psychic",
+   "value": 1,
+   "top": "The opponent may only place cards face-down.",
+   "middle": "",
+   "bottom": "Start: turn this card over."
+  },
+  {
+   "id": "psychic-2",
+   "protocol": "Psychic",
+   "value": 2,
+   "top": "",
+   "middle": "The opponent throws away 2 cards; then reorder their protocols.",
+   "bottom": ""
+  },
+  {
+   "id": "psychic-3",
+   "protocol": "Psychic",
+   "value": 3,
+   "top": "",
+   "middle": "The opponent throws away 1 card; then move one of their cards.",
+   "bottom": ""
+  },
+  {
+   "id": "psychic-4",
+   "protocol": "Psychic",
+   "value": 4,
+   "top": "",
+   "middle": "",
+   "bottom": "End: optionally send an opposing card back to their hand; if so, turn this over."
+  },
+  {
+   "id": "psychic-5",
+   "protocol": "Psychic",
+   "value": 5,
+   "top": "",
+   "middle": "Throw away 1 card from your hand.",
+   "bottom": ""
+  },
+  {
+   "id": "speed-0",
+   "protocol": "Speed",
+   "value": 0,
+   "top": "",
+   "middle": "Immediately play another card.",
+   "bottom": ""
+  },
+  {
+   "id": "speed-1",
+   "protocol": "Speed",
+   "value": 1,
+   "top": "After discarding down to 5 for cache: you draw 1.",
+   "middle": "Draw 2.",
+   "bottom": ""
+  },
+  {
+   "id": "speed-2",
+   "protocol": "Speed",
+   "value": 2,
+   "top": "If a compile would remove this: move it to another line instead, even if covered.",
+   "middle": "",
+   "bottom": ""
+  },
+  {
+   "id": "speed-3",
+   "protocol": "Speed",
+   "value": 3,
+   "top": "",
+   "middle": "Move another of your cards to a different line.",
+   "bottom": "End: optionally move one of your cards; if so, turn this over."
+  },
+  {
+   "id": "speed-4",
+   "protocol": "Speed",
+   "value": 4,
+   "top": "",
+   "middle": "Move one of the opponent's face-down cards.",
+   "bottom": ""
+  },
+  {
+   "id": "speed-5",
+   "protocol": "Speed",
+   "value": 5,
+   "top": "",
+   "middle": "Throw away 1 card from your hand.",
+   "bottom": ""
+  },
+  {
+   "id": "spirit-0",
+   "protocol": "Spirit",
+   "value": 0,
+   "top": "",
+   "middle": "Fill your hand back up to 5, then draw 1 extra.",
+   "bottom": "You don't check cache this turn."
+  },
+  {
+   "id": "spirit-1",
+   "protocol": "Spirit",
+   "value": 1,
+   "top": "Your cards can go into any line.",
+   "middle": "Draw 2.",
+   "bottom": "Start: throw away 1 card from hand, or turn this over."
+  },
+  {
+   "id": "spirit-2",
+   "protocol": "Spirit",
+   "value": 2,
+   "top": "",
+   "middle": "Optionally turn over a card.",
+   "bottom": ""
+  },
+  {
+   "id": "spirit-3",
+   "protocol": "Spirit",
+   "value": 3,
+   "top": "Each time you draw: you may move this card, even if covered.",
+   "middle": "",
+   "bottom": ""
+  },
+  {
+   "id": "spirit-4",
+   "protocol": "Spirit",
+   "value": 4,
+   "top": "",
+   "middle": "Two of your protocols trade places.",
+   "bottom": ""
+  },
+  {
+   "id": "spirit-5",
+   "protocol": "Spirit",
+   "value": 5,
+   "top": "",
+   "middle": "Throw away 1 card from your hand.",
+   "bottom": ""
+  },
+  {
+   "id": "water-0",
+   "protocol": "Water",
+   "value": 0,
+   "top": "",
+   "middle": "Turn over another card, then turn this one over.",
+   "bottom": ""
+  },
+  {
+   "id": "water-1",
+   "protocol": "Water",
+   "value": 1,
+   "top": "",
+   "middle": "Put your deck's top card face-down in each of the two other lines.",
+   "bottom": ""
+  },
+  {
+   "id": "water-2",
+   "protocol": "Water",
+   "value": 2,
+   "top": "",
+   "middle": "Draw 2, then reorder your protocols.",
+   "bottom": ""
+  },
+  {
+   "id": "water-3",
+   "protocol": "Water",
+   "value": 3,
+   "top": "",
+   "middle": "Pick a line; every card there worth 2 goes back to its owner's hand.",
+   "bottom": ""
+  },
+  {
+   "id": "water-4",
+   "protocol": "Water",
+   "value": 4,
+   "top": "",
+   "middle": "Take one of your cards from the field back into your hand.",
+   "bottom": ""
+  },
+  {
+   "id": "water-5",
+   "protocol": "Water",
+   "value": 5,
+   "top": "",
+   "middle": "Throw away 1 card from your hand.",
+   "bottom": ""
+  }
+ ]
+}

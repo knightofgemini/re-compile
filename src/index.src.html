@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Compile</title>
+<meta name="claude:search" content="A mobile version of the two-player card game Compile, played against a computer opponent. Draft three protocols, then play cards face-up or face-down into three lines to reach 10 points and compile each protocol. Dark, neon terminal look with a portrait game board and a scrollable hand. Card texts can be imported from a file.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--disp:'Chakra Petch',Inter,system-ui,sans-serif;--bg:#0a0e13;--bg2:#121922;--bg3:#1b2430;--ink:#e5eef0;--dim:#8a9aa6;--me:#3fe0d0;--op:#ff4d82;--hot:#ffd23f;--line:#26323f}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.4 Inter,system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;border:1px solid var(--line);background:var(--bg3);border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer}
+button:focus-visible{outline:2px solid var(--me);outline-offset:2px}
+button.pri{background:var(--me);color:#04201d;border-color:var(--me);font-weight:700}
+button:disabled{opacity:.4}
+h1,h2,.disp{font-family:var(--disp);letter-spacing:.02em}
+.screen{position:absolute;inset:0;display:none;flex-direction:column}
+.screen.on{display:flex}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#menu{align-items:center;justify-content:center;gap:14px;padding:24px;background:radial-gradient(120% 70% at 50% 0%,#123a3a 0%,var(--bg) 60%)}
+#menu h1{font-size:52px;margin:0;line-height:1;color:var(--me);text-shadow:0 0 24px #3fe0d055}
+#menu .sub{color:var(--dim);margin:0 0 18px;text-align:center}
+#menu button{width:min(320px,100%)}
+#menu .status{font-size:13px;color:var(--dim);text-align:center;max-width:320px}
+</style>
+<section id="menu" class="screen on">
+  <h1>COMPILE</h1>
+  <p class="sub">Main 1 · two rogue AIs, three protocols each</p>
+  <button id="bResume" style="display:none">Resume game</button>
+  <button class="pri" id="bNew">Play vs AI</button>
+  <button id="bTexts">Card texts</button>
+  <button id="bRules">How to play</button>
+  <p class="status" id="textStatus"></p>
+</section>
+
+<style>
+.page{overflow:auto;padding:16px 18px 32px;gap:12px}
+.page h2{margin:4px 0 0;font-size:26px}
+.page p{margin:0;color:var(--dim)}
+.page .top{display:flex;align-items:center;gap:10px}
+.page .top button{min-width:44px;padding:0 12px}
+.box{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.box b{color:var(--ink)}
+.ok{color:var(--me)!important}.bad{color:var(--op)!important}
+#fileIn{display:none}
+.rules h3{margin:10px 0 2px;font-family:var(--disp);color:var(--me)}
+.rules p,.rules li{color:var(--ink);opacity:.9}
+.rules ul{margin:4px 0;padding-left:20px}
+</style>
+<section id="texts" class="screen page">
+  <div class="top"><button data-go="menu" aria-label="Back">←</button><h2>Card texts</h2></div>
+  <div class="box">
+    <p id="tState"></p>
+  </div>
+  <div class="box">
+    <b>Download from the online database</b>
+    <p>Gets the card list from the Compile Card Database (ryanascherr.github.io/compile) and stores it on this device.</p>
+    <button class="pri" id="bFetch">Download texts</button>
+  </div>
+  <div class="box">
+    <b>Load a file</b>
+    <p>Choose the database's <code>script.js</code>, or a JSON list of cards with protocol, value, top, middle and bottom.</p>
+    <button id="bFile">Choose file</button>
+    <input type="file" id="fileIn" accept=".js,.json,.txt,text/plain,application/json,text/javascript">
+  </div>
+  <div class="box">
+    <button id="bClear">Remove imported texts</button>
+  </div>
+  <p id="tMsg"></p>
+</section>
+
+<section id="rules" class="screen page rules">
+  <div class="top"><button data-go="menu" aria-label="Back">←</button><h2>How to play</h2></div>
+  <h3>Goal</h3><p>Compile all three of your protocols before the opponent does.</p>
+  <h3>Setup</h3><p>Players draft 3 protocols each (1-2-2-1). Your deck is the 18 cards of your protocols. Each protocol sits in one of the three lines, facing the opponent's.</p>
+  <h3>Your turn</h3>
+  <ul>
+    <li><b>Start</b> – your Start effects happen.</li>
+    <li><b>Control</b> – if you lead in 2 or more lines, you take the Control token.</li>
+    <li><b>Compile</b> – if a line has 10+ of your points and more than the opponent's, you must compile it. That is your whole action.</li>
+    <li><b>Action</b> – play 1 card, or refresh (draw up to 5).</li>
+    <li><b>Cache</b> – discard down to 5 cards.</li>
+    <li><b>End</b> – your End effects happen.</li>
+  </ul>
+  <h3>Playing cards</h3>
+  <p>Face-up: only in a line whose protocol (yours or the opponent's) matches the card. Its middle text happens at once. Face-down: any line, worth 2, no text.</p>
+  <h3>Covered cards</h3>
+  <p>A new card covers the last one in that stack. Top text works while face-up, even covered. Bottom text only works while uncovered. Effects only touch uncovered cards unless they say otherwise.</p>
+  <h3>Compiling</h3>
+  <p>All cards in that line (both sides) are deleted and your protocol flips to Compiled. Compiling it again draws the top card of the opponent's deck. With Control, you may rearrange protocols when you compile or refresh.</p>
+  <h3>On this screen</h3>
+  <p>Tap any card to read it. Tap a hand card, pick face up or face down, then tap a highlighted line to play it.</p>
+</section>
+
+<style>
+#draft{padding:14px 16px;gap:10px;overflow:auto}
+#draft .who{font-family:var(--disp);font-size:20px}
+#draft .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#draft .pb{min-height:62px;padding:6px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;border-left:4px solid var(--c)}
+#draft .pb b{font-family:var(--disp);font-size:16px}
+#draft .pb small{color:var(--dim);font-size:11px;line-height:1.2}
+#draft .pb.taken{opacity:.25;pointer-events:none}
+#draft .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#draft .chip{padding:4px 10px;border-radius:99px;background:var(--bg3);border:1px solid var(--c);font-size:13px}
+#draft .seg{display:flex;gap:6px}
+#draft .seg button{flex:1}
+#draft .seg button.on{border-color:var(--me);color:var(--me)}
+</style>
+<section id="draft" class="screen">
+  <div class="top" style="display:flex;gap:10px;align-items:center"><button data-go="menu" aria-label="Back">←</button><h2 style="margin:0">Draft</h2></div>
+  <div id="draftSetup" class="box">
+    <b>Who drafts first? (and plays first)</b>
+    <div class="seg" id="firstSeg">
+      <button data-first="0">Me</button><button data-first="1">AI</button><button data-first="r" class="on">Random</button>
+    </div>
+    <div class="row"><button class="pri" id="bDraftGo" style="flex:1">Start draft</button><button id="bDraftRandom" style="flex:1">Random protocols</button></div>
+  </div>
+  <div id="draftBody" style="display:none;flex-direction:column;gap:10px">
+    <div class="who" id="draftWho"></div>
+    <div class="row" id="draftMine"></div>
+    <div class="row" id="draftTheirs"></div>
+    <div class="grid" id="draftGrid"></div>
+  </div>
+</section>
+
+<style>
+#game{background:var(--bg)}
+#hdr{display:flex;align-items:center;gap:8px;padding:6px 8px;background:var(--bg2);border-bottom:1px solid var(--line)}
+#hdr button{min-height:36px;padding:0 10px;font-size:14px}
+#hdr .t{flex:1;text-align:center;font-family:var(--disp);font-size:15px}
+.info{display:flex;justify-content:space-between;gap:8px;padding:3px 10px;font-size:12px;color:var(--dim)}
+.info b{color:var(--ink)}
+#board{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:minmax(0,1fr) auto minmax(0,1fr);gap:0 6px;padding:2px 6px;min-height:0}
+.col{display:flex;gap:2px;overflow-y:auto;border-radius:10px;padding:3px;scrollbar-width:none}
+.col::-webkit-scrollbar{display:none}
+.col.op{flex-direction:column-reverse;justify-content:flex-start}
+.col.me{flex-direction:column}
+.col.tline{outline:2px dashed var(--hot);outline-offset:-2px;background:#ffd23f12;cursor:pointer}
+.proto{display:flex;flex-direction:column;align-items:stretch;gap:2px;padding:3px 0}
+.pc{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:3px 7px;border-radius:8px;background:var(--bg3);border:1px solid var(--line);border-left:4px solid var(--c);font-family:var(--disp);font-size:13px;white-space:nowrap;overflow:hidden}
+.pc.done{background:linear-gradient(90deg,#3fe0d02a,var(--bg3))}
+.pc.op.done{background:linear-gradient(90deg,#ff4d822a,var(--bg3))}
+.pc span{overflow:hidden;text-overflow:ellipsis}
+.pc i{font-style:normal;font-size:13px;color:var(--hot)}
+.tot{display:flex;justify-content:center;align-items:baseline;gap:6px;font-family:var(--disp);font-size:15px}
+.tot .a{color:var(--op)}.tot .b{color:var(--me)}
+.tot .lead{text-decoration:underline;text-underline-offset:3px}
+.tot.hot .b{color:var(--hot)}
+.card{flex:none;position:relative;border-radius:7px;border:1px solid var(--line);background:var(--bg3);display:flex;align-items:center;gap:6px;padding:0 7px;height:20px;font-size:12px;overflow:hidden;cursor:pointer;border-left:4px solid var(--c)}
+.card .v{font-family:var(--disp);font-weight:700;font-size:14px;min-width:10px}
+.card .n{color:var(--dim);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.card.big{height:52px;flex-direction:column;align-items:flex-start;justify-content:center;gap:0}
+.card.big .v{font-size:22px;line-height:1}
+.card.down{background:repeating-linear-gradient(135deg,#1a2230 0 6px,#151c27 6px 12px);border-left-color:#3b4a5a}
+.card.down .v{color:var(--dim)}
+.card.target{box-shadow:0 0 0 2px var(--hot);border-color:var(--hot)}
+.card.insp{box-shadow:0 0 0 2px var(--me)}
+.card.tiny{height:15px;font-size:10px}.card.tiny .v{font-size:11px}
+#panel{background:var(--bg2);border-top:1px solid var(--line);padding:6px 10px;display:flex;flex-direction:column;gap:6px;min-height:78px}
+#prompt{font-weight:700;font-size:14px}
+#prompt.wait{color:var(--dim);font-weight:400}
+#pbtn{display:flex;gap:6px;flex-wrap:wrap}
+#pbtn button{min-height:38px;flex:1;white-space:nowrap;padding:0 8px;font-size:14px}
+#pbtn button.on{border-color:var(--me);color:var(--me);background:#3fe0d014}
+#detail{font-size:12.5px;color:var(--ink);opacity:.9;max-height:76px;overflow:auto}
+#detail .h{font-family:var(--disp);font-weight:700;color:var(--me)}
+#detail .sec{display:block}
+#detail .sec i{color:var(--dim);font-style:normal;font-size:11px;margin-right:4px}
+#hand{display:flex;gap:6px;overflow-x:auto;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:var(--bg2);min-height:118px;scroll-snap-type:x proximity}
+.hc{flex:none;width:84px;height:104px;border-radius:9px;background:var(--bg3);border:1px solid var(--line);border-top:5px solid var(--c);padding:4px 6px;display:flex;flex-direction:column;gap:1px;overflow:hidden;cursor:pointer;scroll-snap-align:start;transition:transform .12s}
+.hc .v{font-family:var(--disp);font-weight:700;font-size:22px;line-height:1}
+.hc .n{font-size:11px;font-weight:600;color:var(--dim)}
+.hc .x{font-size:8.5px;line-height:1.2;color:var(--ink);opacity:.75}
+.hc.sel{transform:translateY(-6px);border-color:var(--me);box-shadow:0 0 0 2px var(--me)}
+.hc.target{border-color:var(--hot)}
+.hc.mark{box-shadow:0 0 0 2px var(--op);transform:translateY(-6px)}
+.hc.dim{opacity:.4}
+#sheet{position:absolute;inset:0;background:#000a;display:none;align-items:flex-end;z-index:20}
+#sheet.on{display:flex}
+#sheet .in{width:100%;max-height:80%;overflow:auto;background:var(--bg2);border-top:1px solid var(--line);border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px}
+#sheet h3{margin:0 0 4px;font-family:var(--disp)}
+#sheet .log div{font-size:13px;padding:3px 0;border-bottom:1px solid #ffffff08;color:var(--dim)}
+#sheet .log div.t{color:var(--me);font-family:var(--disp);padding-top:8px}
+#sheet .rc{border-left:4px solid var(--c);background:var(--bg3);border-radius:8px;padding:8px 10px;font-size:13px}
+#sheet .big{font-family:var(--disp);font-size:34px;text-align:center;margin:10px 0}
+</style>
+<section id="game" class="screen">
+  <div id="hdr"><button id="bMenu" aria-label="Menu">☰</button><div class="t" id="hTitle"></div><button id="bLog">Log</button></div>
+  <div class="info" id="opInfo"></div>
+  <div id="board"></div>
+  <div class="info" id="meInfo"></div>
+  <div id="panel"><div id="prompt"></div><div id="pbtn"></div><div id="detail"></div></div>
+  <div id="hand"></div>
+</section>
+
+<div id="sheet"><div class="in" id="sheetIn"></div></div>
+
+<script>window.COMPILE_CARDS=/*CARDS*/;</script>
+<script>/*ENGINE*/</script>
+<script>/*UI*/</script>
+</body>
+</html>
