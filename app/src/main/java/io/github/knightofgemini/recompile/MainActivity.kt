@@ -49,6 +49,13 @@ class MainActivity : ComponentActivity() {
         Store.init(this)
         lifecycleScope.launch { delay(1500); update = Updates.check() }
         setContent { Root() }
+        // Used by the emulator check (screenshots): demo=game starts a game where the AI also plays your side.
+        when (intent?.getStringExtra("demo")) {
+            "game" -> { val a = Cards.protocols.shuffled(); startGame(listOf(a.take(3), a.subList(3, 6)), 0, 12345, true, 0, listOf("You", "AI"), null, auto = true) }
+            "texts" -> screen = "texts"
+            "rules" -> screen = "rules"
+            "setup" -> screen = "setup"
+        }
     }
 
     @Composable
@@ -148,10 +155,10 @@ class MainActivity : ComponentActivity() {
         draft = null
     }
 
-    private fun startGame(protocols: List<List<String>>, first: Int, seed: Int, control: Boolean, me: Int, names: List<String>, online: Online?) {
+    private fun startGame(protocols: List<List<String>>, first: Int, seed: Int, control: Boolean, me: Int, names: List<String>, online: Online?, auto: Boolean = false) {
         game?.stop()
         val s = S.newGame(seed, protocols, first, names, control)
-        val g = GameController(s, me, online)
+        val g = GameController(s, me, online, auto)
         motion.reset()
         game = g
         screen = "game"

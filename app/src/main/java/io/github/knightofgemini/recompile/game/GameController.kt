@@ -22,7 +22,7 @@ import kotlinx.coroutines.withContext
 // Runs one game. The engine runs on the main thread and pauses at every choice:
 // the local player answers through the UI, the AI computes its answer in the background,
 // and in online games the other phone's answers arrive through the room.
-class GameController(val s: S, val me: Int, private val online: Online?) {
+class GameController(val s: S, val me: Int, private val online: Online?, private val autoMe: Boolean = false) {
     var version by mutableIntStateOf(0)
         private set
     var pending by mutableStateOf<Req?>(null)
@@ -62,6 +62,12 @@ class GameController(val s: S, val me: Int, private val online: Online?) {
     private suspend fun ask(req: Req): Any? {
         version++
         if (req is Req.Reveal && req.player != me) return true
+        if (req.player == me && autoMe) {
+            pending = req; version++
+            delay(1200)
+            pending = null
+            return withContext(Dispatchers.Default) { Ai.choose(s, req) }
+        }
         if (req.player == me) {
             val d = CompletableDeferred<Any?>()
             answer = d
