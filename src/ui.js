@@ -183,11 +183,14 @@
   let UI = {};
   let gameCounter = 0;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const ZC = { top: "var(--zt)", middle: "var(--zm)", bottom: "var(--zb)" };
+  const ZL = { top: "TOP", middle: "MID", bottom: "BOT" };
+  const plain = (h) => String(h || "").replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
 
   function startGame(protocols, first) {
     const s = E.newGame({ seed: (Math.random() * 4294967296) >>> 0, protocols, first, names: ["You", "AI"] });
     G = { s, gen: E.game(s), id: ++gameCounter };
-    UI = { req: null, sel: null, mode: "up", handSel: [], inspect: null };
+    UI = { req: null, sel: null, mode: "up", handSel: [], lastEv: 0, totals: null };
     go("game");
     runLoop(G.id);
   }
@@ -207,11 +210,13 @@
       const req = r.value;
       if (req.player === 1) {
         UI.req = null;
+        UI.aiReq = req;
         UI.aiThinking = true;
         render();
-        await sleep(req.type === "play" ? 700 : 450);
+        await sleep(req.type === "play" ? 900 : 700);
         if (!G || G.id !== id) return;
         ans = E.aiChoose(G.s, req);
+        UI.aiReq = null;
       } else {
         UI.aiThinking = false;
         ans = await askHuman(req);
@@ -221,7 +226,7 @@
     if (G && G.id === id) {
       UI.req = null;
       render();
-      showGameOver();
+      setTimeout(showGameOver, 900);
     }
   }
   function askHuman(req) {
@@ -237,34 +242,76 @@
       };
       UI.sel = null;
       UI.handSel = [];
-      if (req.type === "play") {
-        const hasUp = req.plays.some((p) => p.up);
-        UI.mode = hasUp ? "up" : "down";
-      }
+      if (req.type === "play") UI.mode = req.plays.some((p) => p.up) ? "up" : "down";
       render();
-      if (req.type === "choice") sheetChoice(req);
-      if (req.type === "reveal") sheetReveal(req);
+      if (req.type === "choice") setTimeout(() => UI.req === req && sheetChoice(req), 350);
+      if (req.type === "reveal") setTimeout(() => UI.req === req && sheetReveal(req), 350);
     });
   }
 
+  // zone state of a card: "on" | "off" | "none"
+  function zones(id, where) {
+    // where: {up, covered, inHand}
+    const t = textOf(id);
+    const z = {};
+    for (const k of ["top", "middle", "bottom"]) {
+      if (!t[k]) {
+        z[k] = "none";
+        continue;
+      }
+      if (where.inHand) z[k] = "on";
+      else if (!where.up) z[k] = "off";
+      else if (k === "bottom" && where.covered) z[k] = "off";
+      else if (k === "middle" && where.covered) z[k] = "off";
+      else z[k] = "on";
+    }
+    return z;
+  }
+  function currentSource() {
+    const r = UI.req || UI.aiReq;
+    return r && r.source ? r.source : null;
+  }
   function cardHTML(s, p, l, c, i, len) {
     const covered = i < len - 1;
     const mine = p === 0;
     const req = UI.req;
     const target = req && req.type === "card" && req.options.includes(c.uid);
+    const src = currentSource();
     const cls = ["card"];
     if (!covered) cls.push("big");
     else if (len > 7) cls.push("tiny");
     if (!c.up) cls.push("down");
     if (target) cls.push("target");
-    if (UI.inspect === c.uid) cls.push("insp");
+    let sc = "";
+    if (src && src.uid === c.uid) {
+      cls.push("src");
+      sc = ";--sc:" + ZC[src.zone];
+    }
     const v = E.cardValue(s, p, l, c);
-    let label;
-    if (c.up) label = `<span class="v">${E.DEF[c.id].value}</span><span class="n">${esc(E.DEF[c.id].protocol)}</span>`;
-    else if (mine) label = `<span class="v">${v}</span><span class="n">↓ ${esc(E.name(c.id))}</span>`;
-    else label = `<span class="v">${v}</span><span class="n">face-down</span>`;
+    const d = E.DEF[c.id];
+    let head, body = "";
+    if (c.up) {
+      head = `<span class="v">${d.value}</span><span class="n">${esc(d.protocol)}</span>`;
+      const z = zones(c.id, { up: true, covered });
+      if (covered) {
+        if (z.top === "on") head += `<span class="bdg">TOP</span>`;
+      } else {
+        const t = textOf(c.id);
+        const row = (k, letter, cl) =>
+          `<div class="zr ${cl} ${z[k]} ${src && src.uid === c.uid && src.zone === k ? "lit" : ""}" data-z="${k}"><i>${letter}</i><span>${z[k] === "none" ? "" : esc(plain(t[k]))}</span></div>`;
+        body = row("top", "T", "t") + row("middle", "M", "m") + row("bottom", "B", "b");
+      }
+    } else if (mine) head = `<span class="v">${v}</span><span class="n">↓ ${esc(E.name(c.id))}</span>`;
+    else head = `<span class="v">${v}</span><span class="n">face-down</span>`;
     const color = c.up ? col(c.id) : "#3b4a5a";
-    return `<div class="${cls.join(" ")}" style="--c:${color}" data-uid="${c.uid}">${label}</div>`;
+    return `<div class="${cls.join(" ")}" style="--c:${color}${sc}" data-uid="${c.uid}"><div class="ch">${head}</div>${body}</div>`;
+  }
+  function handCardHTML(c, cls) {
+    const t = textOf(c.id);
+    const d = E.DEF[c.id];
+    const zone = (k, letter, cl) =>
+      t[k] ? `<div class="hz ${cl} full"><i>${letter}</i><div>${t[k]}</div></div>` : `<div class="hz ${cl} none"><i>${letter}</i></div>`;
+    return `<div class="${cls.join(" ")}" style="--c:${col(c.id)}" data-h="${c.uid}"><div class="ch"><span class="v">${d.value}</span><span class="n">${esc(d.protocol)}</span></div>${zone("top", "T", "t")}${zone("middle", "M", "m")}${zone("bottom", "B", "b")}</div>`;
   }
   function render() {
     if (!G) return;
@@ -273,68 +320,125 @@
     const me = s.players[0],
       op = s.players[1];
     const ctl = s.control == null ? "neutral" : s.control === 0 ? "you" : "AI";
-    $("hTitle").textContent = s.winner != null ? "Game over" : `Turn ${s.turn} · ${s.current === 0 ? "Your turn" : "AI's turn"}`;
+    $("hTitle").innerHTML =
+      s.winner != null ? "Game over" : `Turn ${s.turn} · ${s.current === 0 ? "<b>Your turn</b>" : '<b class="op">AI\'s turn</b>'}`;
     $("opInfo").innerHTML = `<span>AI · hand <b>${op.hand.length}</b></span><span>deck <b>${op.deck.length}</b> · trash <b>${op.trash.length}</b></span><span>Control: <b>${ctl}</b></span>`;
     $("meInfo").innerHTML = `<span>You · deck <b>${me.deck.length}</b> · trash <b>${me.trash.length}</b></span><span>${s.noCompile[0] ? "<b class=bad>No compile this turn</b>" : ""}${s.noCompile[1] ? "<b>AI can't compile next turn</b>" : ""}</span>`;
 
-    // legal lines for highlight
     let tlines = [];
     if (req && req.type === "line") tlines = req.options;
     if (req && req.type === "play" && UI.sel != null)
       tlines = [...new Set(req.plays.filter((p) => p.uid === UI.sel && p.up === (UI.mode === "up")).map((p) => p.line))];
 
+    const totals = [];
     let h = "";
     for (let l = 0; l < 3; l++) {
       const st = op.lines[l];
-      h += `<div class="col op ${req && req.type === "line" && tlines.includes(l) ? "tline" : ""}" data-line="${l}">${st.map((c, i) => cardHTML(s, 1, l, c, i, st.length)).join("")}</div>`;
+      h += `<div class="col op ${req && req.type === "line" && tlines.includes(l) ? "tline" : ""}" data-line="${l}" data-p="1">${st.map((c, i) => cardHTML(s, 1, l, c, i, st.length)).join("")}</div>`;
     }
     for (let l = 0; l < 3; l++) {
       const a = E.total(s, 1, l),
         b = E.total(s, 0, l);
+      totals.push([a, b]);
       const pm = me.protocols[l],
         po = op.protocols[l];
-      const hot = b >= 10 && b > a;
-      h += `<div class="proto">
+      const hot = b >= 10 && b > a,
+        hotop = a >= 10 && a > b;
+      h += `<div class="proto" data-l="${l}">
         <div class="pc op ${po.compiled ? "done" : ""}" style="--c:${COLORS[po.name]}"><span>${po.name}</span><i>${po.compiled ? "✓" : ""}</i></div>
-        <div class="tot ${hot ? "hot" : ""}"><span class="a ${a > b ? "lead" : ""}">${a}</span><small style="color:var(--dim)">L${l + 1}</small><span class="b ${b > a ? "lead" : ""}">${b}</span></div>
+        <div class="tot ${hot ? "hot" : ""} ${hotop ? "hotop" : ""}"><span class="a ${a > b ? "lead" : ""}" data-t="a${l}">${a}</span><small style="color:var(--dim)">L${l + 1}</small><span class="b ${b > a ? "lead" : ""}" data-t="b${l}">${b}</span></div>
         <div class="pc ${pm.compiled ? "done" : ""}" style="--c:${COLORS[pm.name]}"><span>${pm.name}</span><i>${pm.compiled ? "✓" : ""}</i></div>
       </div>`;
     }
     for (let l = 0; l < 3; l++) {
       const st = me.lines[l];
-      h += `<div class="col me ${tlines.includes(l) ? "tline" : ""}" data-line="${l}">${st.map((c, i) => cardHTML(s, 0, l, c, i, st.length)).join("")}</div>`;
+      h += `<div class="col me ${tlines.includes(l) ? "tline" : ""}" data-line="${l}" data-p="0">${st.map((c, i) => cardHTML(s, 0, l, c, i, st.length)).join("")}</div>`;
     }
     $("board").innerHTML = h;
-    // scroll stacks so the uncovered card is visible
     document.querySelectorAll(".col.me").forEach((c) => (c.scrollTop = c.scrollHeight));
     document.querySelectorAll(".col.op").forEach((c) => (c.scrollTop = -c.scrollHeight));
 
-    // hand
     let hh = "";
     for (const c of me.hand) {
-      const t = textOf(c.id);
       const cls = ["hc"];
       if (req && req.type === "play") {
-        const ok = req.plays.some((p) => p.uid === c.uid);
-        if (!ok) cls.push("dim");
+        if (!req.plays.some((p) => p.uid === c.uid)) cls.push("dim");
         if (UI.sel === c.uid) cls.push("sel");
       }
-      if (req && req.type === "hand") {
-        if (UI.handSel.includes(c.uid)) cls.push("mark");
-      }
-      if (UI.inspect === "h" + c.uid && !(req && req.type === "play")) cls.push("sel");
-      const txt = [t.top, t.middle, t.bottom].filter(Boolean).join(" · ");
-      hh += `<div class="${cls.join(" ")}" style="--c:${col(c.id)}" data-h="${c.uid}"><span class="v">${E.DEF[c.id].value}</span><span class="n">${esc(E.DEF[c.id].protocol)}</span><span class="x">${txt}</span></div>`;
+      if (req && req.type === "hand" && UI.handSel.includes(c.uid)) cls.push("mark");
+      hh += handCardHTML(c, cls);
     }
     $("hand").innerHTML = hh || '<div style="color:var(--dim);padding:8px">No cards in hand</div>';
 
     renderPanel();
+    animate(totals);
   }
-  function detailHTML(id) {
-    const t = textOf(id);
-    const d = E.DEF[id];
-    const sec = (lab, x) => (x ? `<span class="sec"><i>${lab}</i>${x}</span>` : "");
-    return `<span class="h" style="color:${col(id)}">${esc(d.protocol)} ${d.value}</span>` + sec("TOP", t.top) + sec("MID", t.middle) + sec("BOT", t.bottom);
+
+  // ---------- animations ----------
+  function animate(totals) {
+    const s = G.s;
+    const evs = (s.events || []).filter((e) => e.id > UI.lastEv);
+    if (s.events && s.events.length) UI.lastEv = s.events[s.events.length - 1].id;
+    let k = 0;
+    const later = (el, cls) => {
+      if (!el) return;
+      el.style.animationDelay = k * 110 + "ms";
+      el.classList.add(cls);
+    };
+    const cardEl = (uid) => document.querySelector(`.card[data-uid="${uid}"]`);
+    const colEl = (p, l) => document.querySelector(`.col[data-p="${p}"][data-line="${l}"]`);
+    for (const e of evs) {
+      if (e.t === "play" || e.t === "shift") {
+        const f = E.find(s, e.uid);
+        if (f) later(cardEl(e.uid), f.p === 0 ? "a-enter-me" : "a-enter-op");
+      } else if (e.t === "flip") later(cardEl(e.uid), "a-flip");
+      else if (e.t === "activate") {
+        const el = cardEl(e.uid);
+        if (el) {
+          el.style.setProperty("--sc", ZC[e.zone]);
+          later(el, "a-act");
+          const zr = el.querySelector(`.zr[data-z="${e.zone}"]`);
+          if (zr) later(zr, "a-zone");
+        }
+      } else if (e.t === "delete" || e.t === "return") {
+        const ps = e.p === -1 ? [0, 1] : [e.p];
+        for (const p of ps) later(colEl(p, e.l), e.t === "delete" ? "a-hit" : "a-ret");
+      } else if (e.t === "compile") {
+        later(document.querySelector(`.proto[data-l="${e.l}"]`), "a-compile");
+        toast(e.p === 0 ? "COMPILED!" : "AI COMPILED", e.p === 0 ? "var(--hot)" : "var(--op)");
+      } else if (e.t === "turn") {
+        if (!evs.some((x) => x.t === "compile")) toast(e.p === 0 ? "YOUR TURN" : "AI TURN", e.p === 0 ? "var(--me)" : "var(--op)");
+      } else if (e.t === "control") {
+        toast(e.p === 0 ? "CONTROL: YOU" : "CONTROL: AI", "var(--zt)");
+      }
+      k++;
+    }
+    if (UI.totals)
+      totals.forEach(([a, b], l) => {
+        if (UI.totals[l][0] !== a) document.querySelector(`[data-t="a${l}"]`).classList.add("a-bump");
+        if (UI.totals[l][1] !== b) document.querySelector(`[data-t="b${l}"]`).classList.add("a-bump");
+      });
+    UI.totals = totals;
+  }
+  let toastTimer = null;
+  function toast(text, color) {
+    const t = $("toast");
+    t.textContent = text;
+    t.style.setProperty("--tc", color);
+    t.classList.remove("show");
+    void t.offsetWidth;
+    t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove("show"), 1200);
+  }
+
+  // ---------- panel ----------
+  function srcChip(src) {
+    if (!src) return "";
+    const f = E.find(G.s, src.uid);
+    const id = f ? f.c.id : null;
+    if (!id) return "";
+    return `<span class="srcchip" style="--sc:${ZC[src.zone]}">${esc(E.name(id))} <i>${ZL[src.zone]}</i></span>`;
   }
   function renderPanel() {
     const s = G.s,
@@ -345,9 +449,9 @@
     if (s.winner != null) prompt = s.winner === 0 ? "You win!" : s.winner === 1 ? "The AI wins." : "Game stopped.";
     else if (!req) {
       waitCls = true;
-      prompt = esc(s.log.slice(-1)[0] || "") + (UI.aiThinking ? " · AI is thinking…" : "");
+      prompt = srcChip(currentSource()) + esc(s.log.slice(-1)[0] || "") + (UI.aiThinking ? " · AI is thinking…" : "");
     } else if (req.type === "play") {
-      prompt = esc(req.prompt === "Play a card or refresh" ? "Your turn: play a card or refresh" : req.prompt);
+      prompt = srcChip(req.source) + esc(req.prompt === "Play a card or refresh" ? "Your turn: play a card or refresh" : req.prompt);
       if (UI.sel != null) prompt = "Tap a highlighted line";
       const anyUp = req.plays.some((p) => p.up),
         anyDown = req.plays.some((p) => !p.up);
@@ -357,43 +461,83 @@
       }
       if (req.canRefresh) btns += `<button data-b="refresh">Refresh</button>`;
     } else if (req.type === "card") {
-      prompt = esc(req.prompt);
+      prompt = srcChip(req.source) + esc(req.prompt);
       if (req.optional) btns += `<button data-b="skip">Skip</button>`;
     } else if (req.type === "line") {
-      prompt = esc(req.prompt) + " — tap a highlighted line";
+      prompt = srcChip(req.source) + esc(req.prompt) + " — tap a highlighted line";
       if (req.optional) btns += `<button data-b="skip">Skip</button>`;
     } else if (req.type === "hand") {
-      prompt = esc(req.prompt) + ` (${UI.handSel.length} selected)`;
+      prompt = srcChip(req.source) + esc(req.prompt) + ` (${UI.handSel.length} selected)`;
       const ok = UI.handSel.length >= req.min && UI.handSel.length <= req.max;
       btns += `<button data-b="confirm" class="pri" ${ok ? "" : "disabled"}>${UI.handSel.length || req.min ? "Confirm" : "Don't discard"}</button>`;
     } else if (req.type === "choice" || req.type === "reveal") {
-      prompt = esc(req.prompt);
+      prompt = srcChip(req.source) + esc(req.prompt);
       btns += `<button data-b="reopen">Show options</button>`;
     }
     $("prompt").innerHTML = prompt;
     $("prompt").className = waitCls ? "wait" : "";
     $("pbtn").innerHTML = btns;
     $("pbtn").style.display = btns ? "" : "none";
-    let det = "";
-    const ins = UI.inspect;
-    if (UI.sel != null) {
-      const c = s.players[0].hand.find((x) => x.uid === UI.sel);
-      if (c) det = detailHTML(c.id);
-    } else if (typeof ins === "string" && ins[0] === "h") {
-      const c = s.players[0].hand.find((x) => "h" + x.uid === ins);
-      if (c) det = detailHTML(c.id);
-    } else if (ins != null) {
-      const f = E.find(s, ins);
-      if (f) {
-        if (f.c.up || f.p === 0) det = detailHTML(f.c.id) + (f.c.up ? "" : ' <span style="color:var(--dim)">(your face-down card, worth ' + E.cardValue(s, f.p, f.l, f.c) + ")</span>");
-        else det = `<span class="h">Face-down card</span> worth ${E.cardValue(s, f.p, f.l, f.c)}.`;
-      }
-    }
-    $("detail").innerHTML = det;
   }
 
+  // ---------- zoomed card ----------
+  function zoomHTML(id, where) {
+    const d = E.DEF[id];
+    const t = textOf(id);
+    const z = zones(id, where);
+    const status = {
+      top: where.inHand ? "while face-up" : z.top === "on" ? "active" : "off · face-down",
+      middle: where.inHand ? "when played face-up" : !where.up ? "off · face-down" : where.covered ? "covered" : "on play, flip or uncover",
+      bottom: where.inHand ? "while uncovered" : !where.up ? "off · face-down" : where.covered ? "off · covered" : "active",
+    };
+    const box = (k, cl, label) =>
+      `<div class="zz ${cl} ${t[k] ? "" : "none"}"><div class="lab"><i>${label}</i>${t[k] ? `<em class="${z[k] === "on" && !where.inHand ? "on" : ""}">${status[k]}</em>` : ""}</div><p>${t[k] || "No effect."}</p></div>`;
+    return `<div class="zc" style="--c:${col(id)}"><div class="zh"><b>${d.value}</b><span style="color:${col(id)}">${esc(d.protocol)}</span></div>${box("top", "t", "TOP")}${box("middle", "m", "MIDDLE")}${box("bottom", "b", "BOTTOM")}${where.foot ? `<div class="foot">${where.foot}</div>` : ""}</div>`;
+  }
+  function openZoom(html) {
+    $("zoom").innerHTML = html;
+    $("zoom").classList.add("on");
+  }
+  $("zoom").onclick = () => $("zoom").classList.remove("on");
+  function zoomField(uid) {
+    const s = G.s;
+    const f = E.find(s, uid);
+    if (!f) return;
+    const v = E.cardValue(s, f.p, f.l, f.c);
+    if (!f.c.up && f.p === 1) {
+      openZoom(`<div class="zc" style="--c:#3b4a5a"><div class="zh"><b>${v}</b><span>Face-down card</span></div><div class="foot">Worth ${v} points. Its effects are off.</div></div>`);
+      return;
+    }
+    openZoom(zoomHTML(f.c.id, { up: f.c.up, covered: f.covered, foot: f.c.up ? "" : `Your face-down card, worth ${v} points. Its effects are off.` }));
+  }
+  function zoomHand(uid) {
+    const c = G.s.players[0].hand.find((x) => x.uid === uid);
+    if (c) openZoom(zoomHTML(c.id, { inHand: true }));
+  }
+
+  // long press = zoom, works in every mode
+  let pressTimer = null,
+    pressed = false;
+  function bindPress(el) {
+    el.addEventListener("pointerdown", (ev) => {
+      pressed = false;
+      const t = ev.target.closest(".card,.hc");
+      if (!t) return;
+      clearTimeout(pressTimer);
+      pressTimer = setTimeout(() => {
+        pressed = true;
+        if (t.dataset.uid) zoomField(+t.dataset.uid);
+        else zoomHand(+t.dataset.h);
+      }, 450);
+    });
+    for (const n of ["pointerup", "pointercancel", "pointerleave"]) el.addEventListener(n, () => clearTimeout(pressTimer));
+    el.addEventListener("contextmenu", (e) => e.preventDefault());
+  }
+  bindPress($("board"));
+  bindPress($("hand"));
+
   $("board").onclick = (ev) => {
-    if (!G) return;
+    if (!G || pressed) return;
     const req = UI.req;
     const cardEl = ev.target.closest(".card");
     const colEl = ev.target.closest(".col");
@@ -410,34 +554,25 @@
       const pl = req.plays.find((p) => p.uid === UI.sel && p.line === l && p.up === (UI.mode === "up"));
       if (pl) return UI.resolve(pl);
     }
-    if (cardEl) {
-      UI.inspect = +cardEl.dataset.uid;
-      if (req && req.type === "play") UI.sel = null;
-      render();
-    }
+    if (cardEl) zoomField(+cardEl.dataset.uid);
   };
   $("hand").onclick = (ev) => {
     const el = ev.target.closest(".hc");
-    if (!el || !G) return;
+    if (!el || !G || pressed) return;
     const uid = +el.dataset.h;
     const req = UI.req;
     if (req && req.type === "play") {
-      if (!req.plays.some((p) => p.uid === uid)) {
-        UI.sel = null;
-        UI.inspect = "h" + uid;
-      } else {
-        UI.sel = UI.sel === uid ? null : uid;
-        const canUp = req.plays.some((p) => p.uid === uid && p.up);
-        const canDown = req.plays.some((p) => p.uid === uid && !p.up);
-        if (UI.mode === "up" && !canUp && canDown) UI.mode = "down";
-        if (UI.mode === "down" && !canDown && canUp) UI.mode = "up";
-      }
+      if (!req.plays.some((p) => p.uid === uid)) return zoomHand(uid);
+      UI.sel = UI.sel === uid ? null : uid;
+      const canUp = req.plays.some((p) => p.uid === uid && p.up);
+      const canDown = req.plays.some((p) => p.uid === uid && !p.up);
+      if (UI.mode === "up" && !canUp && canDown) UI.mode = "down";
+      if (UI.mode === "down" && !canDown && canUp) UI.mode = "up";
     } else if (req && req.type === "hand") {
       const i = UI.handSel.indexOf(uid);
       if (i >= 0) UI.handSel.splice(i, 1);
       else if (UI.handSel.length < req.max) UI.handSel.push(uid);
-      UI.inspect = "h" + uid;
-    } else UI.inspect = "h" + uid;
+    } else return zoomHand(uid);
     render();
   };
   $("pbtn").onclick = (ev) => {
@@ -485,13 +620,11 @@
     }
   };
   function sheetChoice(req) {
-    openSheet(`<h3>${esc(req.prompt)}</h3>` + req.options.map((o, i) => `<button data-opt="${i}">${esc(o.label)}</button>`).join(""));
+    openSheet(`<h3>${srcChip(req.source)} ${esc(req.prompt)}</h3>` + req.options.map((o, i) => `<button data-opt="${i}">${esc(o.label)}</button>`).join(""));
   }
   function sheetReveal(req) {
-    const cards = req.cards.length
-      ? req.cards.map((id) => `<div class="rc" style="--c:${col(id)}">${detailHTML(id)}</div>`).join("")
-      : "<p>No cards in hand.</p>";
-    openSheet(`<h3>${esc(req.prompt)}</h3><div id="detail" style="max-height:none;display:flex;flex-direction:column;gap:6px">${cards}</div><button class="pri" data-act="ok">OK</button>`);
+    const cards = req.cards.length ? req.cards.map((id) => zoomHTML(id, { inHand: true })).join("") : "<p>No cards in hand.</p>";
+    openSheet(`<h3>${esc(req.prompt)}</h3><div style="display:flex;flex-direction:column;gap:8px">${cards}</div><button class="pri" data-act="ok">OK</button>`);
   }
   $("bLog").onclick = () => {
     if (!G) return;
@@ -505,6 +638,7 @@
   $("bMenu").onclick = () =>
     openSheet(`<h3>Menu</h3><button data-act="close">Back to game</button><button data-act="tomenu">Main menu (keep game)</button><button data-act="quit">Quit this game</button>`);
   function showGameOver() {
+    if (!G) return;
     const w = G.s.winner;
     openSheet(
       `<div class="big" style="color:${w === 0 ? "var(--me)" : "var(--op)"}">${w === 0 ? "YOU WIN" : w === 1 ? "AI WINS" : "DRAW"}</div><p style="text-align:center;color:var(--dim);margin:0">Finished on turn ${G.s.turn}.</p><button class="pri" data-act="again">Play again</button><button data-act="tomenu">Main menu</button><button data-act="close">Look at the board</button>`
