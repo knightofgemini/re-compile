@@ -26,6 +26,27 @@
   function who(s, p) {
     return s.names ? s.names[p] : PN[p];
   }
+  function emit(s, ev) {
+    if (s.silent) return;
+    if (!s.events) s.events = [];
+    s.evId = (s.evId || 0) + 1;
+    ev.id = s.evId;
+    s.events.push(ev);
+    if (s.events.length > 120) s.events.shift();
+  }
+  function* withSource(s, uid, zone, gen) {
+    if (!s.src) s.src = [];
+    s.src.push({ uid, zone });
+    emit(s, { t: "activate", uid, zone });
+    try {
+      yield* gen;
+    } finally {
+      s.src.pop();
+    }
+  }
+  function src(s) {
+    return s.src && s.src.length ? s.src[s.src.length - 1] : null;
+  }
   function log(s, msg) {
     if (s.silent) return;
     s.log.push(msg);
@@ -141,15 +162,15 @@
   function* pickCard(s, chooser, prompt, uids, opt = {}) {
     if (!uids.length) return null;
     if (uids.length === 1 && !opt.optional) return uids[0];
-    return yield { type: "card", player: chooser, prompt, options: uids, optional: !!opt.optional, action: opt.action || "other" };
+    return yield { type: "card", player: chooser, prompt, options: uids, optional: !!opt.optional, action: opt.action || "other", source: src(s) };
   }
   function* pickLine(s, chooser, prompt, lines, opt = {}) {
     if (!lines.length) return null;
     if (lines.length === 1 && !opt.optional) return lines[0];
-    return yield { type: "line", player: chooser, prompt, options: lines, optional: !!opt.optional, preview: opt.preview || null };
+    return yield { type: "line", player: chooser, prompt, options: lines, optional: !!opt.optional, preview: opt.preview || null, source: src(s) };
   }
   function* pickChoice(s, chooser, prompt, options, opt = {}) {
-    return yield { type: "choice", player: chooser, prompt, options, preview: opt.preview || null, prefer: opt.prefer || 0 };
+    return yield { type: "choice", player: chooser, prompt, options, preview: opt.preview || null, prefer: opt.prefer || 0, source: src(s) };
   }
   function* yesNo(s, chooser, prompt, prefer = 0) {
     return yield* pickChoice(s, chooser, prompt, [{ label: "Yes", value: true }, { label: "No", value: false }], { prefer });
@@ -161,7 +182,7 @@
     max = Math.min(max, hand.length);
     if (max <= 0) return [];
     if (min === max && min === hand.length) return hand.map((c) => c.uid);
-    return yield { type: "hand", player: chooser, prompt, options: hand.map((c) => c.uid), min, max };
+    return yield { type: "hand", player: chooser, prompt, options: hand.map((c) => c.uid), min, max, source: src(s) };
   }
 
   // ---------- primitives ----------
@@ -181,6 +202,7 @@
     if (!r) return;
     r.c.up = false;
     s.players[r.c.owner].trash.push(r.c);
+    emit(s, { t: "delete", p: r.p, l: r.l, id: r.c.id });
     log(s, "Deleted " + name(r.c.id) + ".");
     if (r.wasTop) yield* afterUncover(s, r.p, r.l);
   }
@@ -189,6 +211,7 @@
     if (!r) return;
     r.c.up = false;
     s.players[r.c.owner].hand.push(r.c);
+    emit(s, { t: "return", p: r.p, l: r.l, uid: r.c.uid });
     log(s, "Returned " + name(r.c.id) + " to " + who(s, r.c.owner) + "'s hand.");
     if (r.wasTop) yield* afterUncover(s, r.p, r.l);
   }
@@ -201,10 +224,16 @@
       return;
     }
     f.c.up = !f.c.up;
+    emit(s, { t: "flip", uid });
     log(s, "Flipped " + (f.c.up ? name(f.c.id) + " face-up" : "a card face-down") + ".");
     if (f.c.up && !f.covered) yield* resolveMiddle(s, uid);
   }
   function* onCovered(s, uid) {
+    const f0 = find(s, uid);
+    if (!f0 || !f0.c.up || !["metal-6", "life-0", "fire-0", "life-3"].includes(f0.c.id)) return;
+    yield* withSource(s, uid, f0.c.id === "metal-6" ? "top" : "bottom", onCoveredInner(s, uid));
+  }
+  function* onCoveredInner(s, uid) {
     const f = find(s, uid);
     if (!f || !f.c.up) return;
     const id = f.c.id;
@@ -248,6 +277,7 @@
       s.players[p].hand.push(s.players[p].deck.pop());
       k++;
     }
+    if (k) emit(s, { t: "draw", p, n: k });
     if (k) log(s, who(s, p) + " drew " + k + (k === 1 ? " card." : " cards."));
     if (k) yield* afterDraw(s, p);
     return k;
@@ -265,7 +295,7 @@
           optional: true,
           preview: { op: "shift", uid },
         });
-        if (l != null) yield* shiftCard(s, uid, l);
+        if (l != null) yield* withSource(s, uid, "top", shiftCard(s, uid, l));
       }
     } finally {
       s._afterDraw = false;
@@ -282,9 +312,10 @@
       s.players[c.owner].trash.push(c);
       log(s, who(s, p) + " discarded " + name(c.id) + ".");
     }
+    emit(s, { t: "discard", p, n: uids.length });
     const o = 1 - p;
     for (const uid of ALL(s, (e) => e.p === o && e.c.up && e.c.id === "plague-1")) {
-      if (find(s, uid)) yield* drawCards(s, o, 1);
+      if (find(s, uid)) yield* withSource(s, uid, "top", drawCards(s, o, 1));
     }
     return uids.length;
   }
@@ -293,6 +324,7 @@
     if (!r) return;
     log(s, "Shifted " + (r.c.up ? name(r.c.id) : "a face-down card") + " to line " + (toLine + 1) + ".");
     yield* placeCard(s, r.p, toLine, r.c);
+    emit(s, { t: "shift", uid });
     if (r.wasTop) yield* afterUncover(s, r.p, r.l);
   }
   function* shiftTo(s, chooser, uid, prompt) {
@@ -309,6 +341,7 @@
     c.up = false;
     log(s, who(s, p) + " played the top card of the deck face-down in line " + (l + 1) + ".");
     yield* placeCard(s, p, l, c);
+    emit(s, { t: "play", uid: c.uid });
   }
   function* playCard(s, p, uid, l, up) {
     const pl = s.players[p];
@@ -318,6 +351,7 @@
     c.up = !!up;
     log(s, who(s, p) + " played " + (up ? name(c.id) : "a card face-down") + " in line " + (l + 1) + ".");
     yield* placeCard(s, p, l, c);
+    emit(s, { t: "play", uid: c.uid, p });
     if (up && find(s, uid) && !find(s, uid).covered) yield* resolveMiddle(s, uid);
   }
   function* removeWhere(s, l, where, dest) {
@@ -335,6 +369,7 @@
       if (dest === "hand") s.players[r.c.owner].hand.push(r.c);
       else s.players[r.c.owner].trash.push(r.c);
     }
+    if (victims.length) emit(s, { t: dest === "hand" ? "return" : "delete", l, p: -1 });
     if (victims.length) log(s, (dest === "hand" ? "Returned " : "Deleted ") + victims.length + " card(s) in line " + (l + 1) + ".");
     for (let q = 0; q < 2; q++) {
       const t = topOf(s, q, l);
@@ -394,7 +429,7 @@
         return;
       }
       log(s, name(f.c.id) + " activates.");
-      yield* fx.middle(ctx(s, f));
+      yield* withSource(s, uid, "middle", fx.middle(ctx(s, f)));
     } finally {
       s._depth--;
     }
@@ -873,7 +908,7 @@
       const f = activeFor(s, uid, phase);
       if (!f) continue;
       log(s, name(f.c.id) + ": " + phase + " effect.");
-      yield* FX[f.c.id][phase](ctx(s, f));
+      yield* withSource(s, uid, START_TOP.includes(f.c.id) ? "top" : "bottom", FX[f.c.id][phase](ctx(s, f)));
       if (s.winner != null) return;
     }
   }
@@ -883,12 +918,14 @@
     if (s.control === p) yield* useControl(s, p);
     const proto = s.players[p].protocols[l];
     log(s, who(s, p) + " compiles " + proto.name + "!");
+    emit(s, { t: "compile", p, l });
     for (let q = 0; q < 2; q++) {
       for (const c of s.players[q].lines[l].slice()) {
         if (c.up && c.id === "speed-2" && find(s, c.uid) && find(s, c.uid).l === l) {
           const d = yield* pickLine(s, q, "Speed 2 escapes the compile: shift it to which line?", others(l), { preview: { op: "shift", uid: c.uid } });
           const r = take(s, c.uid);
           log(s, "Speed 2 shifts away instead of being deleted.");
+          emit(s, { t: "activate", uid: c.uid, zone: "top" });
           yield* placeCard(s, q, d, r.c);
         }
       }
@@ -917,12 +954,14 @@
     const p = s.current,
       o = 1 - p;
     log(s, "— Turn " + s.turn + ": " + who(s, p) + " —");
+    emit(s, { t: "turn", p });
     yield* phaseEffects(s, p, "start");
     if (s.winner != null) return;
     let won = 0;
     for (let l = 0; l < 3; l++) if (total(s, p, l) > total(s, o, l)) won++;
     if (won >= 2 && s.control !== p) {
       s.control = p;
+      emit(s, { t: "control", p });
       log(s, who(s, p) + " takes control.");
     }
     let compiled = false;
@@ -954,7 +993,7 @@
       if (U(s, (e) => e.p === p && e.c.up && e.c.id === "spirit-0").length) log(s, "Spirit 0: cache check skipped.");
       else {
         const n = yield* discardCards(s, p, hand.length - 5, hand.length - 5, "Clear cache: discard down to 5 cards");
-        if (n) for (const u of ALL(s, (e) => e.p === p && e.c.up && e.c.id === "speed-1")) if (find(s, u)) yield* drawCards(s, p, 1);
+        if (n) for (const u of ALL(s, (e) => e.p === p && e.c.up && e.c.id === "speed-1")) if (find(s, u)) yield* withSource(s, u, "top", drawCards(s, p, 1));
       }
     }
     yield* phaseEffects(s, p, "end");
