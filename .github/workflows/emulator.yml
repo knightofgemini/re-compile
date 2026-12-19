@@ -3,6 +3,8 @@ name: Emulator check (screenshots)
 # (portrait and landscape, a demo game where the AI plays both sides) in the artifact "shots".
 on:
   workflow_dispatch:
+  push:
+    branches: [native]
 jobs:
   shots:
     runs-on: ubuntu-latest
