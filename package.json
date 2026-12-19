@@ -1,1 +1,22 @@
-{"name":"re-compile","version":"0.1.0","private":true,"type":"module","scripts":{"test":"node --test tests/*.test.js"}}
+{
+  "name": "re-compile",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Compile (Main 1) card game for Android, playable against an AI.",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test tests/engine.test.js",
+    "android": "npm run build && npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/core": "^9.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
