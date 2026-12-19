@@ -65,6 +65,7 @@
       turn: 1,
       log: [],
       names: opts.names || ["You", "AI"],
+      rules: { control: opts.control !== false },
       players: [],
     };
     for (let p = 0; p < 2; p++) {
@@ -959,7 +960,7 @@
     if (s.winner != null) return;
     let won = 0;
     for (let l = 0; l < 3; l++) if (total(s, p, l) > total(s, o, l)) won++;
-    if (won >= 2 && s.control !== p) {
+    if (won >= 2 && s.control !== p && !(s.rules && s.rules.control === false)) {
       s.control = p;
       emit(s, { t: "control", p });
       log(s, who(s, p) + " takes control.");

@@ -43,3 +43,15 @@ test("AI beats random play", () => {
   for (let i = 1; i <= 50; i++) if (play([E.aiChoose, E.randomChoose], i * 104729).winner === 0) wins++;
   assert.ok(wins >= 45, "AI won only " + wins + "/50");
 });
+
+test("Control phase can be switched off", () => {
+  for (let i = 1; i <= 100; i++) {
+    const s = E.newGame({ seed: i * 31, protocols: protos(), first: i % 2, control: false });
+    const g = E.game(s);
+    let r = g.next();
+    while (!r.done) {
+      assert.equal(s.control, null, "nobody may take control");
+      r = g.next(E.randomChoose(s, r.value));
+    }
+  }
+});

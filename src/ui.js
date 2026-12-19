@@ -131,6 +131,23 @@
         document.querySelectorAll("#firstSeg button").forEach((x) => x.classList.toggle("on", x === b));
       })
   );
+  const CKEY = "compile.control";
+  let controlOn = true;
+  try {
+    controlOn = localStorage.getItem(CKEY) !== "0";
+  } catch (e) {}
+  const paintCtl = () => document.querySelectorAll("#ctlSeg button").forEach((x) => x.classList.toggle("on", (x.dataset.ctl === "1") === controlOn));
+  document.querySelectorAll("#ctlSeg button").forEach(
+    (b) =>
+      (b.onclick = () => {
+        controlOn = b.dataset.ctl === "1";
+        try {
+          localStorage.setItem(CKEY, controlOn ? "1" : "0");
+        } catch (e) {}
+        paintCtl();
+      })
+  );
+  paintCtl();
   const pickFirst = () => (firstPref === "r" ? (Math.random() < 0.5 ? 0 : 1) : +firstPref);
   let D = null;
   $("bDraftRandom").onclick = () => {
@@ -188,7 +205,7 @@
   const plain = (h) => String(h || "").replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
 
   function startGame(protocols, first) {
-    const s = E.newGame({ seed: (Math.random() * 4294967296) >>> 0, protocols, first, names: ["You", "AI"] });
+    const s = E.newGame({ seed: (Math.random() * 4294967296) >>> 0, protocols, first, names: ["You", "AI"], control: controlOn });
     G = { s, gen: E.game(s), id: ++gameCounter };
     UI = { req: null, sel: null, mode: "up", handSel: [], lastEv: 0, totals: null };
     go("game");
@@ -315,11 +332,13 @@
   }
   function render() {
     if (!G) return;
+    const prev = UI.skipFlip ? null : snapshot();
+    UI.skipFlip = false;
     const s = G.s;
     const req = UI.req;
     const me = s.players[0],
       op = s.players[1];
-    const ctl = s.control == null ? "neutral" : s.control === 0 ? "you" : "AI";
+    const ctl = s.rules && s.rules.control === false ? "off" : s.control == null ? "neutral" : s.control === 0 ? "you" : "AI";
     $("hTitle").innerHTML =
       s.winner != null ? "Game over" : `Turn ${s.turn} · ${s.current === 0 ? "<b>Your turn</b>" : '<b class="op">AI\'s turn</b>'}`;
     $("opInfo").innerHTML = `<span>AI · hand <b>${op.hand.length}</b></span><span>deck <b>${op.deck.length}</b> · trash <b>${op.trash.length}</b></span><span>Control: <b>${ctl}</b></span>`;
@@ -371,13 +390,14 @@
     $("hand").innerHTML = hh || '<div style="color:var(--dim);padding:8px">No cards in hand</div>';
 
     renderPanel();
-    animate(totals);
+    animate(totals, prev);
   }
 
   // ---------- animations ----------
-  function animate(totals) {
+  function animate(totals, prev) {
     const s = G.s;
     const evs = (s.events || []).filter((e) => e.id > UI.lastEv);
+    if (prev) motion(prev, evs);
     if (s.events && s.events.length) UI.lastEv = s.events[s.events.length - 1].id;
     let k = 0;
     const later = (el, cls) => {
@@ -388,11 +408,9 @@
     const cardEl = (uid) => document.querySelector(`.card[data-uid="${uid}"]`);
     const colEl = (p, l) => document.querySelector(`.col[data-p="${p}"][data-line="${l}"]`);
     for (const e of evs) {
-      if (e.t === "play" || e.t === "shift") {
-        const f = E.find(s, e.uid);
-        if (f) later(cardEl(e.uid), f.p === 0 ? "a-enter-me" : "a-enter-op");
-      } else if (e.t === "flip") later(cardEl(e.uid), "a-flip");
-      else if (e.t === "activate") {
+      if (e.t === "play" || e.t === "shift" || e.t === "flip") {
+        // card movement and flips are animated by motion() below
+      } else if (e.t === "activate") {
         const el = cardEl(e.uid);
         if (el) {
           el.style.setProperty("--sc", ZC[e.zone]);
@@ -420,6 +438,230 @@
       });
     UI.totals = totals;
   }
+  // ---------- real card motion ----------
+  const EASE = "cubic-bezier(.2,.8,.2,1)";
+  const reduced = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function snapshot() {
+    const board = new Map(),
+      hand = new Map();
+    document.querySelectorAll("#board .card[data-uid]").forEach((el) => board.set(+el.dataset.uid, { r: el.getBoundingClientRect(), html: el.outerHTML }));
+    document.querySelectorAll("#hand .hc[data-h]").forEach((el) => hand.set(+el.dataset.h, { r: el.getBoundingClientRect(), html: el.outerHTML }));
+    if (UI.dragRect) {
+      hand.set(UI.dragRect.uid, { r: UI.dragRect.r, html: "" });
+      UI.dragRect = null;
+    }
+    return { board, hand, op: $("opInfo").getBoundingClientRect() };
+  }
+  function ghost(html, r) {
+    const t = document.createElement("template");
+    t.innerHTML = html.trim();
+    const g = t.content.firstElementChild;
+    if (!g) return null;
+    g.classList.remove("target", "src", "sel", "insp");
+    Object.assign(g.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" });
+    $("fx").appendChild(g);
+    return g;
+  }
+  function fromTo(el, from, opts = {}) {
+    const r = el.getBoundingClientRect();
+    if (!r.width || !from.width) return;
+    const dx = from.left - r.left,
+      dy = from.top - r.top,
+      sx = from.width / r.width,
+      sy = from.height / r.height;
+    if (Math.abs(dx) + Math.abs(dy) < 2 && Math.abs(sx - 1) < 0.04 && !opts.fade) return;
+    el.animate(
+      [
+        { transformOrigin: "0 0", transform: `translate(${dx}px,${dy}px) scale(${sx},${sy})`, opacity: opts.fade ? 0 : 1 },
+        { transformOrigin: "0 0", transform: "none", opacity: 1 },
+      ],
+      { duration: opts.ms || 460, easing: EASE, delay: opts.delay || 0, fill: "backwards" }
+    );
+  }
+  function shatter(html, r, delay) {
+    for (const half of [0, 1]) {
+      const g = ghost(html, r);
+      if (!g) return;
+      g.style.clipPath = half ? "polygon(52% 0,100% 0,100% 100%,38% 100%)" : "polygon(0 0,52% 0,38% 100%,0 100%)";
+      const a = g.animate(
+        [
+          { transform: "none", opacity: 1, filter: "none" },
+          { offset: 0.25, transform: "scale(1.04)", opacity: 1, filter: "brightness(2.2) saturate(0)" },
+          { transform: `translate(${half ? 34 : -34}px,48px) rotate(${half ? 20 : -20}deg) scale(.8)`, opacity: 0, filter: "brightness(1.5) saturate(0)" },
+        ],
+        { duration: 680, easing: "cubic-bezier(.5,0,.8,.4)", delay, fill: "both" }
+      );
+      a.onfinish = () => g.remove();
+    }
+  }
+  function flyTo(html, r, to, delay) {
+    const g = ghost(html, r);
+    if (!g) return;
+    const dx = to.left + to.width / 2 - (r.left + r.width / 2),
+      dy = to.top + to.height / 2 - (r.top + r.height / 2);
+    const a = g.animate([{ transform: "none", opacity: 1 }, { transform: `translate(${dx}px,${dy}px) scale(.35)`, opacity: 0 }], {
+      duration: 500,
+      easing: "cubic-bezier(.5,0,.75,0)",
+      delay,
+      fill: "both",
+    });
+    a.onfinish = () => g.remove();
+  }
+  function flip3d(el, oldHtml, oldR, delay) {
+    const g = ghost(oldHtml, oldR);
+    const half = 210;
+    if (g) {
+      const a = g.animate([{ transform: "perspective(700px) rotateY(0)" }, { transform: "perspective(700px) rotateY(90deg)" }], {
+        duration: half,
+        easing: "ease-in",
+        delay,
+        fill: "both",
+      });
+      a.onfinish = () => g.remove();
+    }
+    el.animate(
+      [
+        { transform: "perspective(700px) rotateY(-90deg)", visibility: "hidden", offset: 0 },
+        { transform: "perspective(700px) rotateY(-90deg)", visibility: "visible", offset: 0.001 },
+        { transform: "perspective(700px) rotateY(0)" },
+      ],
+      { duration: half, easing: "ease-out", delay: delay + half, fill: "backwards" }
+    );
+  }
+  function motion(prev, evs) {
+    if (reduced) return;
+    const s = G.s;
+    const flips = new Set(evs.filter((e) => e.t === "flip").map((e) => e.uid));
+    const nowBoard = new Map();
+    document.querySelectorAll("#board .card[data-uid]").forEach((el) => nowBoard.set(+el.dataset.uid, el));
+    const nowHand = new Map();
+    document.querySelectorAll("#hand .hc[data-h]").forEach((el) => nowHand.set(+el.dataset.h, el));
+    let k = 0;
+    // cards on the board: moved, played or flipped
+    nowBoard.forEach((el, uid) => {
+      const was = prev.board.get(uid);
+      if (was && flips.has(uid)) {
+        fromTo(el, was.r);
+        flip3d(el, was.html, was.r, 0);
+      } else if (was) fromTo(el, was.r);
+      else if (prev.hand.has(uid)) fromTo(el, prev.hand.get(uid).r, { ms: 420 });
+      else {
+        const f = E.find(s, uid);
+        // from the opponent's hand, or from a deck (top-deck plays)
+        const src = f && f.p === 1 ? { left: prev.op.left + prev.op.width / 2 - 30, top: prev.op.top, width: 60, height: 20 } : null;
+        if (src) fromTo(el, src, { fade: true, ms: 480, delay: (k++ % 4) * 60 });
+        else el.animate([{ transform: "translateY(24px) scale(.85)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 380, easing: EASE, delay: (k++ % 4) * 60, fill: "backwards" });
+      }
+    });
+    // cards that left the board
+    let d = 0;
+    prev.board.forEach((was, uid) => {
+      if (nowBoard.has(uid)) return;
+      if (nowHand.has(uid)) return; // back to my hand: animated below
+      if (s.players[1].hand.some((c) => c.uid === uid)) flyTo(was.html, was.r, prev.op, 0);
+      else shatter(was.html, was.r, (d++ % 6) * 45);
+    });
+    // cards arriving in my hand
+    let n = 0;
+    nowHand.forEach((el, uid) => {
+      if (prev.hand.has(uid)) return fromTo(el, prev.hand.get(uid).r, { ms: 300 });
+      if (prev.board.has(uid)) return fromTo(el, prev.board.get(uid).r, { ms: 480 });
+      el.animate([{ transform: "translateY(60px) rotate(6deg)", opacity: 0 }, { transform: "none", opacity: 1 }], {
+        duration: 420,
+        easing: EASE,
+        delay: n++ * 80,
+        fill: "backwards",
+      });
+    });
+  }
+  window.addEventListener("resize", () => {
+    if (G && $("game").classList.contains("on")) {
+      UI.skipFlip = true;
+      render();
+    }
+  });
+
+  // ---------- drag a card from the hand onto a line ----------
+  let drag = null;
+  const handHorizontal = () => {
+    const h = $("hand");
+    return getComputedStyle(h).flexWrap !== "wrap";
+  };
+  $("hand").addEventListener("pointerdown", (ev) => {
+    const el = ev.target.closest(".hc");
+    const req = UI.req;
+    if (!el || !req || req.type !== "play") return;
+    const uid = +el.dataset.h;
+    if (!req.plays.some((p) => p.uid === uid)) return;
+    drag = { uid, el, x0: ev.clientX, y0: ev.clientY, started: false, pid: ev.pointerId };
+  });
+  window.addEventListener("pointermove", (ev) => {
+    if (!drag || ev.pointerId !== drag.pid) return;
+    const dx = ev.clientX - drag.x0,
+      dy = ev.clientY - drag.y0;
+    if (!drag.started) {
+      const horiz = handHorizontal();
+      const along = Math.abs(horiz ? dx : dy),
+        across = Math.abs(horiz ? dy : dx);
+      if (across > 10 && across > along) startDrag(ev);
+      else if (along > 14) drag = null;
+      return;
+    }
+    ev.preventDefault();
+    drag.g.style.transform = `translate(${dx}px,${dy}px) rotate(${Math.max(-8, Math.min(8, dx / 25))}deg) scale(1.05)`;
+    const under = document.elementFromPoint(ev.clientX, ev.clientY);
+    const col = under && under.closest(".col.me.tline");
+    document.querySelectorAll(".col.drop").forEach((c) => c !== col && c.classList.remove("drop"));
+    if (col) col.classList.add("drop");
+    drag.over = col ? +col.dataset.line : null;
+  });
+  function startDrag(ev) {
+    clearTimeout(pressTimer);
+    pressed = true;
+    drag.started = true;
+    UI.sel = drag.uid;
+    const req = UI.req;
+    const canUp = req.plays.some((p) => p.uid === drag.uid && p.up);
+    const canDown = req.plays.some((p) => p.uid === drag.uid && !p.up);
+    if (UI.mode === "up" && !canUp && canDown) UI.mode = "down";
+    if (UI.mode === "down" && !canDown && canUp) UI.mode = "up";
+    UI.skipFlip = true;
+    render();
+    const el = document.querySelector(`#hand .hc[data-h="${drag.uid}"]`);
+    if (!el) return (drag = null);
+    const r = el.getBoundingClientRect();
+    drag.r = r;
+    drag.g = ghost(el.outerHTML, r);
+    drag.g.classList.add("drag");
+    el.classList.add("lift");
+    try {
+      el.setPointerCapture(ev.pointerId);
+    } catch (e) {}
+  }
+  function endDrag(cancelled) {
+    const d = drag;
+    drag = null;
+    document.querySelectorAll(".col.drop").forEach((c) => c.classList.remove("drop"));
+    if (!d || !d.started) return;
+    const req = UI.req;
+    const pl = !cancelled && d.over != null && req && req.type === "play" ? req.plays.find((p) => p.uid === d.uid && p.line === d.over && p.up === (UI.mode === "up")) : null;
+    if (pl) {
+      UI.dragRect = { uid: d.uid, r: d.g.getBoundingClientRect() };
+      d.g.remove();
+      UI.resolve(pl);
+      return;
+    }
+    // not a legal line: the card goes back to the hand
+    const a = d.g.animate([{ transform: d.g.style.transform }, { transform: "none" }], { duration: 260, easing: EASE });
+    a.onfinish = () => {
+      d.g.remove();
+      const el = document.querySelector(`#hand .hc[data-h="${d.uid}"]`);
+      if (el) el.classList.remove("lift");
+    };
+  }
+  window.addEventListener("pointerup", (ev) => drag && ev.pointerId === drag.pid && endDrag(false));
+  window.addEventListener("pointercancel", (ev) => drag && ev.pointerId === drag.pid && endDrag(true));
+
   let toastTimer = null;
   function toast(text, color) {
     const t = $("toast");
@@ -531,6 +773,9 @@
       }, 450);
     });
     for (const n of ["pointerup", "pointercancel", "pointerleave"]) el.addEventListener(n, () => clearTimeout(pressTimer));
+    el.addEventListener("pointermove", (ev) => {
+      if (drag && drag.started) clearTimeout(pressTimer);
+    });
     el.addEventListener("contextmenu", (e) => e.preventDefault());
   }
   bindPress($("board"));
