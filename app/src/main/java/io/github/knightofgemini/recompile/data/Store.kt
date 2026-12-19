@@ -37,9 +37,9 @@ object Store {
         loadScans()
     }
 
-    fun setControl(v: Boolean) { control = v; prefs.edit().putBoolean("control", v).apply() }
-    fun setOrientation(v: String) { orientation = v; prefs.edit().putString("orientation", v).apply() }
-    fun setFirst(v: String) { firstPref = v; prefs.edit().putString("first", v).apply() }
+    fun saveControl(v: Boolean) { control = v; prefs.edit().putBoolean("control", v).apply() }
+    fun saveOrientation(v: String) { orientation = v; prefs.edit().putString("orientation", v).apply() }
+    fun saveFirst(v: String) { firstPref = v; prefs.edit().putString("first", v).apply() }
 
     // ---------- texts ----------
     private val textsFile get() = File(ctx.filesDir, "texts.json")

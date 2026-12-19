@@ -60,7 +60,7 @@ fun Menu(hasGame: Boolean, onResume: () -> Unit, onAi: () -> Unit, onOnline: () 
         Btn("How to play", w, onClick = onRules)
         Column(w, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Screen", color = K.dim, fontSize = 13.sp)
-            Seg(listOf("auto" to "Auto", "portrait" to "Portrait", "landscape" to "Landscape"), Store.orientation) { Store.setOrientation(it) }
+            Seg(listOf("auto" to "Auto", "portrait" to "Portrait", "landscape" to "Landscape"), Store.orientation) { Store.saveOrientation(it) }
         }
         Text(
             (if (Store.scans.isNotEmpty()) "Card scans in use. " else "") + (if (Store.originals != null) "Original card texts loaded." else "Using built-in placeholder texts."),
@@ -86,9 +86,9 @@ fun DraftSetup(onBack: () -> Unit, onStart: (random: Boolean) -> Unit) {
     Page("Draft", onBack) {
         Section {
             Text("Who drafts first? (and plays first)", color = K.ink, fontWeight = FontWeight.Bold)
-            Seg(listOf("0" to "Me", "1" to "Opponent", "r" to "Random"), Store.firstPref) { Store.setFirst(it) }
+            Seg(listOf("0" to "Me", "1" to "Opponent", "r" to "Random"), Store.firstPref) { Store.saveFirst(it) }
             Text("Control phase", color = K.ink, fontWeight = FontWeight.Bold)
-            Seg(listOf("1" to "On", "0" to "Off"), if (Store.control) "1" else "0") { Store.setControl(it == "1") }
+            Seg(listOf("1" to "On", "0" to "Off"), if (Store.control) "1" else "0") { Store.saveControl(it == "1") }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Btn("Start draft", Modifier.weight(1f), primary = true) { onStart(false) }
                 Btn("Random protocols", Modifier.weight(1f)) { onStart(true) }

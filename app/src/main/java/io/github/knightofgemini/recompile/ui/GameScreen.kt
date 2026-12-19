@@ -826,7 +826,7 @@ private fun Sheets(g: GameController, ui: UiState, onMenu: () -> Unit, onNewGame
                 "menu" -> {
                     Text("Menu", color = K.ink, fontFamily = K.disp, fontWeight = FontWeight.Bold)
                     Text("Screen", color = K.dim, fontSize = 13.sp)
-                    Seg(listOf("auto" to "Auto", "portrait" to "Portrait", "landscape" to "Landscape"), Store.orientation) { Store.setOrientation(it) }
+                    Seg(listOf("auto" to "Auto", "portrait" to "Portrait", "landscape" to "Landscape"), Store.orientation) { Store.saveOrientation(it) }
                     Btn("Back to game", Modifier.fillMaxWidth()) { ui.sheet = null }
                     Btn("Main menu (keep game)", Modifier.fillMaxWidth()) { ui.sheet = null; onMenu() }
                 }
