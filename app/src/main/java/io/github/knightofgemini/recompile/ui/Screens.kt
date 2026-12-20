@@ -127,13 +127,25 @@ private fun ModeTile(title: String, subtitle: String, accent: Color, onClick: ()
 }
 
 // ---------- draft ----------
+// Draft as in the Main 3 rulesheet (1-2-2-1): whoever takes 2 protocols places them in the order of their choice.
 class DraftState(val first: Int, val me: Int) {
     val order = listOf(first, 1 - first, 1 - first, first, first, 1 - first)
     var step by mutableIntStateOf(0)
     val picks = listOf(mutableStateListOf<String>(), mutableStateListOf<String>())
-    val done get() = step >= 6
-    val turn get() = order.getOrElse(step) { -1 }
-    fun pick(p: Int, name: String) { if (!done && turn == p && name !in picks[0] && name !in picks[1]) { picks[p].add(name); step++ } }
+    var placing by mutableStateOf<Int?>(null) // player who is choosing the order of the 2 protocols just taken
+    val done get() = step >= 6 && placing == null
+    val turn get() = if (placing != null) -1 else order.getOrElse(step) { -1 }
+    fun pick(p: Int, name: String) {
+        if (step >= 6 || turn != p || name in picks[0] || name in picks[1]) return
+        picks[p].add(name); step++
+        if (step == 3 || step == 5) placing = p // second protocol of a pair
+    }
+    fun pair(p: Int) = picks[p].takeLast(2)
+    fun place(p: Int, swap: Boolean) {
+        if (placing != p) return
+        if (swap) { val n = picks[p].size; val x = picks[p][n - 1]; picks[p][n - 1] = picks[p][n - 2]; picks[p][n - 2] = x }
+        placing = null
+    }
     fun free() = Cards.protocols.filter { it !in picks[0] && it !in picks[1] }
 }
 
@@ -154,9 +166,22 @@ fun DraftSetup(onBack: () -> Unit, onStart: (random: Boolean) -> Unit) {
 }
 
 @Composable
-fun DraftBoard(d: DraftState, title: String, oppName: String, onBack: () -> Unit, onPick: (String) -> Unit) {
+fun DraftBoard(d: DraftState, title: String, oppName: String, onBack: () -> Unit, onPlace: (Boolean) -> Unit = {}, onPick: (String) -> Unit) {
     Page(title, onBack) {
-        Text(if (d.turn == d.me) "Your pick" else "$oppName is picking…", color = if (d.turn == d.me) K.me else K.op, fontFamily = K.disp, fontSize = 20.sp)
+        val placingMe = d.placing == d.me
+        Text(
+            when { placingMe -> "Place your two new protocols"; d.placing != null -> "$oppName is placing protocols…"; d.turn == d.me -> "Your pick"; else -> "$oppName is picking…" },
+            color = if (placingMe || d.turn == d.me) K.me else K.op, fontFamily = K.disp, fontSize = 20.sp,
+        )
+        if (placingMe) {
+            val (a, b) = d.pair(d.me).let { it[0] to it[1] }
+            val before = d.picks[d.me].dropLast(2)
+            Text("Left to right on your side:", color = K.dim, fontSize = 13.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Btn((before + listOf(a, b)).joinToString(" · "), Modifier.weight(1f), primary = true) { onPlace(false) }
+                Btn((before + listOf(b, a)).joinToString(" · "), Modifier.weight(1f)) { onPlace(true) }
+            }
+        }
         Chips("You", d.picks[d.me])
         Chips(oppName, d.picks[1 - d.me])
         val taken = d.picks[0] + d.picks[1]

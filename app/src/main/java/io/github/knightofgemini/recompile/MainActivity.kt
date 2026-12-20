@@ -115,7 +115,7 @@ class MainActivity : ComponentActivity() {
                 )
                 "setup" -> DraftSetup(onBack = { screen = "menu" }) { random -> startAiDraft(random) }
                 "draft" -> draft?.let { d ->
-                    DraftBoard(d, if (online != null) "Online draft" else "Draft", if (online != null) "Opponent" else "AI", onBack = { leaveScreen() }) { n -> localPick(n) }
+                    DraftBoard(d, if (online != null) "Online draft" else "Draft", if (online != null) "Opponent" else "AI", onBack = { leaveScreen() }, onPlace = { swap -> localPlace(swap) }) { n -> localPick(n) }
                 }
                 "online" -> OnlineLobby(onlineStatus, onlineRoom, online?.connected == true, onBack = { leaveScreen() }, onCreate = { createRoom() }, onJoin = { joinRoom(it) })
                 "texts" -> TextsAndImages(
@@ -167,7 +167,17 @@ class MainActivity : ComponentActivity() {
     private fun aiPickIfNeeded() {
         val d = draft ?: return
         if (d.done) { finishDraft(); return }
-        if (online == null && d.turn == 1) lifecycleScope.launch { delay(550); d.pick(1, d.free().random()); aiPickIfNeeded() }
+        if (online != null) return
+        if (d.placing == 1) { d.place(1, Random.nextBoolean()); aiPickIfNeeded(); return }
+        if (d.turn == 1) lifecycleScope.launch { delay(550); d.pick(1, d.free().random()); aiPickIfNeeded() }
+    }
+
+    private fun localPlace(swap: Boolean) {
+        val d = draft ?: return
+        if (d.placing != d.me) return
+        d.place(d.me, swap)
+        online?.send("ORDER", if (swap) "1" else "0")
+        if (online == null) aiPickIfNeeded() else if (d.done) finishDraft()
     }
 
     private fun localPick(name: String) {
@@ -245,9 +255,10 @@ class MainActivity : ComponentActivity() {
         draft = d
         screen = "draft"
         while (!d.done) {
-            if (d.turn == me) { delay(150); continue }
+            if (d.turn == me || d.placing == me) { delay(150); continue }
             val m = o.next()
             if (m.kind == "PICK") d.pick(1 - me, m.data[0])
+            else if (m.kind == "ORDER") d.place(1 - me, m.data[0] == "1")
         }
         if (draft === d) finishDraft()
     }
