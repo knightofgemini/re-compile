@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity() {
         Store.init(this)
         setContent { Root() }
         // Used by the emulator check (screenshots): demo=game starts a game where the AI also plays your side.
+        intent?.getStringExtra("style")?.let { Store.saveCardStyle(it) }
         when (intent?.getStringExtra("demo")) {
             "game" -> { val a = Cards.protocols.shuffled(); startGame(listOf(a.take(3), a.subList(3, 6)), 0, 12345, true, 0, listOf("You", "AI"), null, auto = true) }
             "texts" -> screen = "texts"
@@ -62,7 +63,7 @@ class MainActivity : ComponentActivity() {
             "scans" -> lifecycleScope.launch {
                 try { Importers.importSheets(Importers.main1Sheets(this@MainActivity)) { progress = it } } catch (_: Exception) {}
                 Store.saveFirst("0"); startAiDraft(false)
-                delay(40000)
+                delay(if (intent?.getStringExtra("style") != null) 1000 else 40000)
                 val a = Cards.protocols.shuffled(); startGame(listOf(a.take(3), a.subList(3, 6)), 0, 777, true, 0, listOf("You", "AI"), null, auto = true)
             }
         }

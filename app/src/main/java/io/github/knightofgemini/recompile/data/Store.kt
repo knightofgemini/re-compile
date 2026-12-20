@@ -23,6 +23,7 @@ object Store {
 
     var control by mutableStateOf(true)
     var view3d by mutableStateOf(true)
+    var cardStyle by mutableStateOf("full") // full | strip | adaptive | native | line | tile
     var orientation by mutableStateOf("auto") // auto | portrait | landscape
     var firstPref by mutableStateOf("r")      // 0 me | 1 opponent | r random
     var originals by mutableStateOf<Map<String, CardText>?>(null)
@@ -34,6 +35,7 @@ object Store {
         ctx = c.applicationContext
         control = prefs.getBoolean("control", true)
         view3d = prefs.getBoolean("view3d", true)
+        cardStyle = prefs.getString("cardStyle", "full") ?: "full"
         orientation = prefs.getString("orientation", "auto") ?: "auto"
         firstPref = prefs.getString("first", "r") ?: "r"
         loadTexts()
@@ -41,6 +43,7 @@ object Store {
         loadScans()
     }
 
+    fun saveCardStyle(v: String) { cardStyle = v; prefs.edit().putString("cardStyle", v).apply() }
     fun saveView3d(v: Boolean) { view3d = v; prefs.edit().putBoolean("view3d", v).apply() }
     fun saveControl(v: Boolean) { control = v; prefs.edit().putBoolean("control", v).apply() }
     fun saveOrientation(v: String) { orientation = v; prefs.edit().putString("orientation", v).apply() }

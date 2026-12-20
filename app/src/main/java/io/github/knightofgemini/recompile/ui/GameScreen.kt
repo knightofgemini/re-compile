@@ -20,6 +20,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
@@ -248,9 +250,15 @@ private fun Board(g: GameController, ui: UiState, motion: Motion, src: io.github
     // with the longest stack on the table still fully visible (covered cards show their upper part)
     val sideH = (maxHeight - (if (big) 82.dp else 64.dp)) / 2 - 8.dp
     val longest = maxOf(1, (0..1).maxOf { q -> (0..2).maxOf { s.players[q].lines[it].size } })
-    val peek = if (longest > 7) 0.215f else 0.455f
-    val stackH = 1050f / 750f * (1f + (longest - 1) * peek) // stack height in card widths
-    val fitW = (sideH - 3.dp * longest) / stackH
+    val fitW = if (Store.cardStyle == "full") {
+        val peek = if (longest > 7) 0.215f else 0.455f
+        val stackH = 1050f / 750f * (1f + (longest - 1) * peek) // stack height in card widths
+        (sideH - 3.dp * longest) / stackH
+    } else {
+        // compact cards: the tallest stack, measured card by card
+        val tallest = (0..1).maxOf { q -> (0..2).maxOf { li -> val st = s.players[q].lines[li]; st.indices.sumOf { i -> compactRatio(st[i], i < st.size - 1, Store.cardStyle).toDouble() }.toFloat() } }
+        (sideH - 3.dp * longest) / maxOf(tallest, 0.3f)
+    }
     val cardW: Dp? = if (!scans) null else minOf((maxWidth - 24.dp) / 3 - 8.dp, fitW, if (big) 260.dp else 190.dp).coerceAtLeast(if (narrow) 64.dp else 72.dp)
     Column(
         Modifier.fillMaxSize().padding(horizontal = 6.dp)
@@ -411,7 +419,10 @@ private fun BoardCard(
                 )
             },
     ) {
-        if (back != null) BackCard(g, p, l, c, covered, tiny || (covered && s.players[p].lines[l].size > 5), back)
+        val style = Store.cardStyle
+        if (style != "full" && back != null) CompactBack(g, p, l, c, covered, style, back)
+        else if (style != "full" && scan != null) CompactCard(c, covered, style, scan, isSrc, src, zoneGlow, glow.value)
+        else if (back != null) BackCard(g, p, l, c, covered, tiny || (covered && s.players[p].lines[l].size > 5), back)
         else if (scan != null) ScanCard(g, c, covered, tiny || (covered && s.players[p].lines[l].size > 5), scan, isSrc, src, zoneGlow, glow.value)
         else DrawnCard(g, p, l, c, shownUp, covered, tiny, isSrc, src)
     }
@@ -1103,6 +1114,11 @@ private fun Sheets(g: GameController, ui: UiState, onMenu: () -> Unit, onNewGame
                     Seg(listOf("auto" to "Auto", "portrait" to "Portrait", "landscape" to "Landscape"), Store.orientation) { Store.saveOrientation(it) }
                     Text("Table", color = K.dim, fontSize = 13.sp)
                     Seg(listOf("3d" to "3D", "flat" to "Flat"), if (Store.view3d) "3d" else "flat") { Store.saveView3d(it == "3d") }
+                    if (Store.hasScans) {
+                        Text("Cards on the table", color = K.dim, fontSize = 13.sp)
+                        Seg(listOf("full" to "Full", "strip" to "Strip", "adaptive" to "Fit"), Store.cardStyle) { Store.saveCardStyle(it) }
+                        Seg(listOf("native" to "Text", "line" to "Line", "tile" to "Tile"), Store.cardStyle) { Store.saveCardStyle(it) }
+                    }
                     Btn("Back to game", Modifier.fillMaxWidth()) { ui.sheet = null }
                     Btn("Main menu (keep game)", Modifier.fillMaxWidth()) { ui.sheet = null; onMenu() }
                 }
@@ -1121,3 +1137,132 @@ private fun Sheets(g: GameController, ui: UiState, onMenu: () -> Unit, onNewGame
     }
 }
 
+
+
+// ---------- compact cards: pieces of the real card, laid out for small screens ----------
+// Regions of a card scan (fractions of its height): header (name, value, icon) and the three command boxes.
+private val RH = 0f to 0.175f
+private val RZ = mapOf("top" to (0.205f to 0.455f), "middle" to (0.455f to 0.715f), "bottom" to (0.715f to 0.97f))
+
+private fun texts(id: String) = Store.textOf(id).let { listOf("top" to it.top, "middle" to it.middle, "bottom" to it.bottom) }
+
+// The visible commands: covered cards only show their top command.
+private fun shownZones(id: String, covered: Boolean) = texts(id).filter { it.second.isNotEmpty() && (!covered || it.first == "top") }
+
+// Height of a compact card in card widths (used to size the board so the tallest stack fits).
+fun compactRatio(c: C, covered: Boolean, style: String): Float {
+    val head = 1050f / 750f * 0.175f
+    val box = 1050f / 750f * 0.25f
+    if (!c.up) return if (style == "tile" && !covered) 1f else head
+    val z = shownZones(c.id, covered).size
+    return when (style) {
+        "strip" -> head
+        "adaptive" -> head + z * box
+        "native" -> head + z * 0.30f
+        "line" -> head + z * 0.13f
+        "tile" -> if (covered) head else 1f
+        else -> 1.4f
+    }
+}
+
+// One region of the scan, as wide as the card; the errata plates come along with it.
+@Composable
+private fun Crop(scan: androidx.compose.ui.graphics.ImageBitmap, id: String?, y0: Float, y1: Float, x0: Float = 0f, x1: Float = 1f, ratio: Float = 1050f / 750f, extra: @Composable BoxScope.() -> Unit = {}) {
+    BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio((x1 - x0) / ((y1 - y0) * ratio)).clipToBounds().background(Color.Black)) {
+        val fw = maxWidth / (x1 - x0)
+        val fh = fw * ratio
+        Box(Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).offset(x = -fw * x0, y = -fh * y0).size(fw, fh)) {
+            Image(scan, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+            if (id != null) ErrataPlates(id, fw, fh)
+        }
+        extra()
+    }
+}
+
+@Composable
+private fun ZoneRing(z: String, isSrc: Boolean, src: io.github.knightofgemini.recompile.engine.Src?, zoneGlow: String?, glow: Float): Modifier {
+    val lit = isSrc && src?.zone == z
+    val g = zoneGlow == z && glow > 0f
+    return if (lit || g) Modifier.border(2.dp, K.zone(z).copy(alpha = if (lit) 1f else glow), RoundedCornerShape(4.dp)) else Modifier
+}
+
+// Dots for the commands a card has (lit = in play now)
+@Composable
+private fun ZoneDots(id: String, covered: Boolean, modifier: Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        for ((z, t) in texts(id)) if (t.isNotEmpty()) {
+            val on = !covered || z == "top"
+            Box(Modifier.size(7.dp).clip(CircleShape).background(if (on) K.zone(z) else K.zone(z).copy(alpha = 0.25f)).border(0.5.dp, Color.Black, CircleShape))
+        }
+    }
+}
+
+@Composable
+private fun CompactCard(c: C, covered: Boolean, style: String, scan: androidx.compose.ui.graphics.ImageBitmap, isSrc: Boolean, src: io.github.knightofgemini.recompile.engine.Src?, zoneGlow: String?, glow: Float) {
+    val zones = shownZones(c.id, covered)
+    Column(Modifier.fillMaxWidth().background(Color.Black)) {
+        when (style) {
+            // 1. Strip: only the header of the real card; dots tell which commands it has
+            "strip" -> Crop(scan, null, RH.first, RH.second) {
+                ZoneDots(c.id, covered, Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp))
+                if (isSrc) Box(Modifier.matchParentSize().border(2.dp, K.zone(src?.zone ?: "middle"), RoundedCornerShape(4.dp)))
+            }
+            // 2. Fit: the header plus only the boxes that have text and are in play
+            "adaptive" -> {
+                Crop(scan, null, RH.first, RH.second)
+                for ((z, _) in zones) Box(ZoneRing(z, isSrc, src, zoneGlow, glow)) { val r = RZ[z]!!; Crop(scan, c.id, r.first, r.second) }
+            }
+            // 3. Text: the real header, then the commands written by the app (readable at any size) on the card's own art
+            "native" -> {
+                Crop(scan, null, RH.first, RH.second)
+                if (zones.isNotEmpty()) BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val fs = (maxWidth.value * 0.072f).coerceIn(8f, 15f)
+                    Image(scan, null, Modifier.matchParentSize().alpha(0.35f), contentScale = ContentScale.Crop)
+                    Column(Modifier.fillMaxWidth().padding(4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        for ((z, t) in zones) Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(Color(0xE60D1117))
+                            .border(1.dp, K.zone(z).copy(alpha = 0.6f), RoundedCornerShape(4.dp)).then(ZoneRing(z, isSrc, src, zoneGlow, glow)).padding(horizontal = 5.dp, vertical = 3.dp)) {
+                            Text(rich(t), color = Color.White, fontSize = fs.sp, lineHeight = (fs * 1.2f).sp)
+                        }
+                    }
+                }
+            }
+            // 4. Line: the real header and one line per command (tap the card for the whole text)
+            "line" -> {
+                Crop(scan, null, RH.first, RH.second)
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val fs = (maxWidth.value * 0.068f).coerceIn(8f, 13f)
+                    Column(Modifier.fillMaxWidth().background(Color(0xFF0D1117))) {
+                        for ((z, t) in zones) Row(Modifier.fillMaxWidth().then(ZoneRing(z, isSrc, src, zoneGlow, glow)).padding(horizontal = 4.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Box(Modifier.width(3.dp).height((fs * 1.3f).dp).background(K.zone(z)))
+                            Text(rich(t), color = Color.White, fontSize = fs.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+            // 5. Tile: a square of the card's art with its name and value; covered ones shrink to the header
+            "tile" -> if (covered) Crop(scan, null, RH.first, RH.second) { ZoneDots(c.id, true, Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp)) }
+            else Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
+                Crop(scan, null, 0.25f, 0.25f + 750f / 1050f * 1f - 0.175f * 0f)
+                Box(Modifier.align(Alignment.TopCenter)) { Crop(scan, null, RH.first, RH.second) }
+                ZoneDots(c.id, false, Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp))
+                if (isSrc) Box(Modifier.matchParentSize().border(2.dp, K.zone(src?.zone ?: "middle"), RoundedCornerShape(4.dp)))
+            }
+        }
+    }
+}
+
+// Face-down card in the compact styles: a band of the real back, its value, and (on your side) which card it is.
+@Composable
+private fun CompactBack(g: GameController, p: Int, l: Int, c: C, covered: Boolean, style: String, back: androidx.compose.ui.graphics.ImageBitmap) {
+    g.version
+    val v = g.s.cardValue(p, l, c)
+    val tile = style == "tile" && !covered
+    val y0 = if (tile) 0.15f else 0.41f
+    val y1 = if (tile) 0.15f + 744f / 1039f else 0.41f + 0.175f
+    Crop(back, null, y0, y1, ratio = 1039f / 744f) {
+        Badge(if (v != 2) "= $v" else "2", if (v != 2) K.hot else K.dim, Modifier.align(Alignment.CenterStart).padding(4.dp))
+        if (p == g.me) Text("↓ " + Cards.name(c.id), Modifier.align(Alignment.CenterEnd).padding(3.dp)
+            .clip(RoundedCornerShape(4.dp)).background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 4.dp, vertical = 1.dp), color = K.ink, fontSize = 9.sp, maxLines = 1)
+    }
+}

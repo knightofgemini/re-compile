@@ -30,7 +30,7 @@ jobs:
           emulator-boot-timeout: 900
           disable-animations: false
           script: |
-            mkdir -p shots
+            mkdir -p shots private
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb shell am start -n io.github.knightofgemini.recompile/.MainActivity ; sleep 10 ; adb exec-out screencap -p > shots/01-menu-update.png
             adb shell am force-stop io.github.knightofgemini.recompile
@@ -45,6 +45,7 @@ jobs:
             adb shell settings put system user_rotation 0 ; adb shell am force-stop io.github.knightofgemini.recompile ; sleep 2
             adb shell am start -n io.github.knightofgemini.recompile/.MainActivity --es demo scans ; for i in 1 2 3 4 5 6 7 8; do sleep 10 ; adb exec-out screencap -p > shots/3$i-draft-scans.png ; done
             sleep 10 ; for i in 1 2 3 4 5; do adb exec-out screencap -p > shots/4$i-game-scans.png ; sleep 9 ; done
+            for st in strip adaptive native line tile; do adb shell am force-stop io.github.knightofgemini.recompile ; adb shell am start -n io.github.knightofgemini.recompile/.MainActivity --es demo scans --es style $st ; sleep 45 ; adb exec-out screencap -p > private/style-$st.png ; done
             adb logcat -d -s AndroidRuntime:E > shots/crash.txt || true
       - uses: actions/upload-artifact@v4
         if: always()
@@ -53,6 +54,7 @@ jobs:
         if: always()
         run: |
           mkdir -p /tmp/out && cp -r shots/. /tmp/out/ 2>/dev/null || true
+          rm -f /tmp/out/*scans* /tmp/out/*draft* /tmp/out/*game* /tmp/out/*portrait* /tmp/out/*landscape*
           cd /tmp/out && git init -q && git add -A
           git -c user.name=Claude -c user.email=noreply@anthropic.com commit -qm "shots ${{ github.sha }}" || exit 0
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/shots
@@ -81,7 +83,7 @@ jobs:
           emulator-boot-timeout: 900
           disable-animations: false
           script: |
-            mkdir -p shots
+            mkdir -p shots private
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb shell settings put system accelerometer_rotation 0 ; adb shell settings put system user_rotation 0
             adb shell am start -n io.github.knightofgemini.recompile/.MainActivity ; sleep 8 ; adb exec-out screencap -p > shots/01-menu.png
@@ -89,11 +91,13 @@ jobs:
             adb shell am start -n io.github.knightofgemini.recompile/.MainActivity --es demo scans ; for i in 1 2 3 4 5; do sleep 12 ; adb exec-out screencap -p > shots/1$i-draft.png ; done
             sleep 10 ; for i in 1 2 3 4 5; do adb exec-out screencap -p > shots/2$i-game.png ; sleep 10 ; done
             adb shell settings put system user_rotation 1 ; sleep 5 ; adb exec-out screencap -p > shots/31-portrait.png ; sleep 8 ; adb exec-out screencap -p > shots/32-portrait.png
+            for st in strip adaptive native line tile; do adb shell am force-stop io.github.knightofgemini.recompile ; adb shell am start -n io.github.knightofgemini.recompile/.MainActivity --es demo scans --es style $st ; sleep 45 ; adb exec-out screencap -p > private/style-$st.png ; done
             adb logcat -d -s AndroidRuntime:E > shots/crash.txt || true
       - name: Screenshots in the branch "shots-tablet"
         if: always()
         run: |
           mkdir -p /tmp/out && cp -r shots/. /tmp/out/ 2>/dev/null || true
+          rm -f /tmp/out/*scans* /tmp/out/*draft* /tmp/out/*game* /tmp/out/*portrait* /tmp/out/*landscape*
           cd /tmp/out && git init -q && git add -A
           git -c user.name=Claude -c user.email=noreply@anthropic.com commit -qm "tablet shots ${{ github.sha }}" || exit 0
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/shots-tablet
