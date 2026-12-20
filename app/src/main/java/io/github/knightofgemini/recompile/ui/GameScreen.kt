@@ -299,7 +299,7 @@ private fun BoardCard(
                 )
             },
     ) {
-        if (scan != null) ScanCard(g, c, covered, scan, isSrc, src, zoneGlow, glow.value)
+        if (scan != null) ScanCard(g, c, covered, tiny || (covered && s.players[p].lines[l].size > 5), scan, isSrc, src, zoneGlow, glow.value)
         else DrawnCard(g, p, l, c, shownUp, covered, tiny, isSrc, src)
     }
     if (dragging) Spacer(Modifier)
@@ -308,12 +308,22 @@ private fun BoardCard(
 private typealias Dp = androidx.compose.ui.unit.Dp
 
 @Composable
-private fun ScanCard(g: GameController, c: C, covered: Boolean, scan: androidx.compose.ui.graphics.ImageBitmap, isSrc: Boolean, src: io.github.knightofgemini.recompile.engine.Src?, zoneGlow: String?, glow: Float) {
+private fun ScanCard(g: GameController, c: C, covered: Boolean, tiny: Boolean, scan: androidx.compose.ui.graphics.ImageBitmap, isSrc: Boolean, src: io.github.knightofgemini.recompile.engine.Src?, zoneGlow: String?, glow: Float) {
     g.version // follow every game step
     val zones = zonesOf(c.id, up = true, covered = covered, inHand = false)
     if (covered) {
-        Box(Modifier.fillMaxWidth().height(28.dp).background(Color.Black)) {
-            Image(scan, null, Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true), contentScale = ContentScale.FillWidth, alignment = Alignment.TopCenter)
+        // a covered card stays visible like on the table: its name, value and top text show above the next card
+        val part = if (tiny) 0.215f else 0.455f
+        BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(750f / (1050f * part)).background(Color.Black)) {
+            val full = maxWidth * (1050f / 750f)
+            Image(scan, null, Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height(full), contentScale = ContentScale.FillWidth, alignment = Alignment.TopCenter)
+            if (!tiny) {
+                val lit = isSrc && src?.zone == "top"
+                val glowTop = zoneGlow == "top" && glow > 0f
+                if (lit || glowTop) Box(Modifier.padding(horizontal = 2.dp).offset(y = full * 0.22f).fillMaxWidth().height(full * 0.23f).clip(RoundedCornerShape(4.dp))
+                    .background(K.zt.copy(alpha = if (lit) 0.25f else 0.5f * glow)).then(if (lit) Modifier.border(2.dp, K.zt, RoundedCornerShape(4.dp)) else Modifier))
+                else if (zones["top"] != "on") Box(Modifier.padding(horizontal = 2.dp).offset(y = full * 0.22f).fillMaxWidth().height(full * 0.23f).background(Color.Black.copy(alpha = 0.55f)))
+            }
             if (zones["top"] == "on") Badge("TOP", K.zt, Modifier.align(Alignment.BottomEnd).padding(3.dp))
         }
     } else {

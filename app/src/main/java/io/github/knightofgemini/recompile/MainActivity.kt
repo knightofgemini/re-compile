@@ -55,6 +55,13 @@ class MainActivity : ComponentActivity() {
             "texts" -> screen = "texts"
             "rules" -> screen = "rules"
             "setup" -> screen = "setup"
+            // downloads the scans, shows the draft for a while, then a demo game with the scans
+            "scans" -> lifecycleScope.launch {
+                try { Importers.importSheets(Importers.defaultSheets()) { progress = it } } catch (_: Exception) {}
+                Store.saveFirst("0"); startAiDraft(false)
+                delay(15000)
+                val a = Cards.protocols.shuffled(); startGame(listOf(a.take(3), a.subList(3, 6)), 0, 777, true, 0, listOf("You", "AI"), null, auto = true)
+            }
         }
     }
 

@@ -107,11 +107,20 @@ fun DraftBoard(d: DraftState, title: String, oppName: String, onBack: () -> Unit
         for (row in Cards.protocols.chunked(3)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (n in row) {
                 val ok = n !in taken && d.turn == d.me
-                Column(
-                    Modifier.weight(1f).heightIn(min = 64.dp).clip(RoundedCornerShape(10.dp)).background(K.bg3).border(1.dp, K.line, RoundedCornerShape(10.dp))
-                        .alpha(if (n in taken) 0.25f else 1f).clickable(enabled = ok) { onPick(n) }.padding(start = 0.dp),
+                val scan = Store.protocolScan(n)
+                val mine = n in d.picks[d.me]
+                val theirs = n in d.picks[1 - d.me]
+                val ring = if (mine) K.me else if (theirs) K.op else K.line
+                Box(
+                    Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(K.bg3).border(if (mine || theirs) 2.dp else 1.dp, ring, RoundedCornerShape(10.dp))
+                        .alpha(if (n in taken) 0.35f else 1f).clickable(enabled = ok) { onPick(n) },
                 ) {
-                    Row {
+                    if (scan != null) {
+                        androidx.compose.foundation.Image(scan, n, Modifier.fillMaxWidth().aspectRatio(scan.width.toFloat() / scan.height),
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                        if (mine || theirs) Text(if (mine) "YOU" else "OPP", Modifier.align(Alignment.TopEnd).padding(4.dp).clip(RoundedCornerShape(4.dp)).background(ring).padding(horizontal = 5.dp, vertical = 1.dp),
+                            color = K.dark, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    } else Row {
                         Box(Modifier.width(4.dp).heightIn(min = 64.dp).background(K.pc(n)))
                         Column(Modifier.padding(8.dp)) {
                             Text(n, color = K.ink, fontFamily = K.disp, fontWeight = FontWeight.Bold, fontSize = 15.sp)
@@ -121,6 +130,8 @@ fun DraftBoard(d: DraftState, title: String, oppName: String, onBack: () -> Unit
                 }
             }
         }
+        if (Store.cardScanCount > 0 && Cards.protocols.any { Store.protocolScan(it) == null })
+            Text("Download the card images again in Card texts & images to see the protocol cards here.", color = K.dim, fontSize = 12.sp)
     }
 }
 
@@ -208,13 +219,13 @@ fun TextsAndImages(
     Page("Card texts & images", onBack) {
         Text("Card images", color = K.me, fontFamily = K.disp, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         Section {
-            Text(if (Store.scans.isNotEmpty()) "Card scans in use for ${Store.scans.size} of 72 cards." else "Cards are drawn by the app. Download the scans of the real cards below.",
+            Text(if (Store.scans.isNotEmpty()) "Card scans in use for ${Store.cardScanCount} of 72 cards" + (if (Cards.protocols.all { Store.protocolScan(it) != null }) " and the 12 protocol cards." else ".") else "Cards are drawn by the app. Download the scans of the real cards below.",
                 color = if (Store.scans.isNotEmpty()) K.me else K.dim)
             Bar(progress)
         }
         Section {
             Text("Download card images", color = K.ink, fontWeight = FontWeight.Bold)
-            Text("Downloads the scans of the 72 Main 1 cards used by the Tabletop Simulator mod and keeps them on this phone (about 64 MB to download, about 4 MB stored).", color = K.dim)
+            Text("Downloads the scans of the 72 Main 1 cards and the 12 protocol cards used by the Tabletop Simulator mod and keeps them on this phone (about 80 MB to download, about 5 MB stored).", color = K.dim)
             Btn("Download images", Modifier.fillMaxWidth(), primary = true, enabled = progress == null, onClick = onImgDownload)
         }
         Section {

@@ -14,6 +14,8 @@ object Importers {
     const val TEXTS_URL = "https://ryanascherr.github.io/compile/script.js"
     private fun sheetUrl(p: String) =
         "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/$p/CommandSheet.png"
+    private fun protocolUrl(p: String) =
+        "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/$p/A.png"
     private val SHEET_VALUES = mapOf("Gravity" to listOf(0, 1, 2, 4, 5, 6), "Metal" to listOf(0, 1, 2, 3, 5, 6))
 
     class Cell(val index: Int, val id: String)
@@ -65,9 +67,12 @@ object Importers {
     suspend fun downloadTexts(): Map<String, CardText> = withContext(Dispatchers.IO) { parseTexts(String(httpBytes(TEXTS_URL))) }
 
     // ---------- card scans ----------
-    fun defaultSheets(): List<Sheet> = Cards.protocols.map { p ->
+    fun defaultSheets(): List<Sheet> = Cards.protocols.flatMap { p ->
         val vals = SHEET_VALUES[p] ?: listOf(0, 1, 2, 3, 4, 5)
-        Sheet(sheetUrl(p), 3, 2, vals.mapIndexed { i, v -> Cell(i, p.lowercase() + "-" + v) }.toMutableList())
+        listOf(
+            Sheet(sheetUrl(p), 3, 2, vals.mapIndexed { i, v -> Cell(i, p.lowercase() + "-" + v) }.toMutableList()),
+            Sheet(protocolUrl(p), 1, 1, mutableListOf(Cell(0, Store.protocolKey(p)))),
+        )
     }
 
     fun sheetsFromTTS(text: String): List<Sheet> {
@@ -86,11 +91,14 @@ object Importers {
         val sheets = LinkedHashMap<String, Sheet>()
         for (c in cards) {
             val proto = Cards.protocols.firstOrNull { it.equals(c.optString("Nickname").trim(), true) } ?: continue
-            val v = c.optString("Description").trim().toIntOrNull() ?: continue
             val tags = c.optJSONArray("Tags")
-            if (tags != null && (0 until tags.length()).none { tags.optString(it) == "Card" }) continue
-            val id = proto.lowercase() + "-" + v
-            if (Cards.byId[id] == null) continue
+            val tagList = if (tags == null) emptyList() else (0 until tags.length()).map { tags.optString(it) }
+            val id = if ("Protocol" in tagList) Store.protocolKey(proto) else {
+                val v = c.optString("Description").trim().toIntOrNull() ?: continue
+                if (tags != null && "Card" !in tagList) continue
+                proto.lowercase() + "-" + v
+            }
+            if (Cards.byId[id] == null && !id.startsWith("protocol-")) continue
             val cardId = c.optInt("CardID")
             val decks = c.getJSONObject("CustomDeck")
             val deck = decks.optJSONObject((cardId / 100).toString()) ?: decks.optJSONObject(decks.keys().next()) ?: continue
@@ -115,8 +123,14 @@ object Importers {
             for (cell in sh.cells) {
                 val x = (cell.index % sh.cols) * cw
                 val y = (cell.index / sh.cols) * ch
-                val part = Bitmap.createBitmap(src, x, y, cw, ch)
-                val small = Bitmap.createScaledBitmap(part, w, h, true)
+                var part = Bitmap.createBitmap(src, x, y, cw, ch)
+                if (cell.id.startsWith("protocol-")) {
+                    // protocol cards lie sideways: turn them so the name reads horizontally
+                    val m = android.graphics.Matrix().apply { postRotate(-90f) }
+                    part = Bitmap.createBitmap(part, 0, 0, part.width, part.height, m, true)
+                }
+                val small = if (cell.id.startsWith("protocol-")) Bitmap.createScaledBitmap(part, 480, 480 * part.height / part.width, true)
+                    else Bitmap.createScaledBitmap(part, w, h, true)
                 withContext(Dispatchers.Main) { Store.saveScan(cell.id, small) }
                 if (part !== small) part.recycle()
                 n++

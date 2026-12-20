@@ -67,11 +67,14 @@ object Store {
     }
 
     // ---------- scans ----------
+    fun protocolKey(p: String) = "protocol-" + p.lowercase()
+    val cardScanCount get() = Cards.list.count { scans.containsKey(it.id) }
+    fun protocolScan(p: String): ImageBitmap? = scans[protocolKey(p)]
     val scanDir get() = File(ctx.filesDir, "scans").apply { mkdirs() }
     private fun loadScans() {
-        for (c in Cards.list) {
-            val f = File(scanDir, c.id + ".jpg")
-            if (f.exists()) decode(f)?.let { scans[c.id] = it }
+        for (id in Cards.list.map { it.id } + Cards.protocols.map { protocolKey(it) }) {
+            val f = File(scanDir, "$id.jpg")
+            if (f.exists()) decode(f)?.let { scans[id] = it }
         }
         scanVersion++
     }
