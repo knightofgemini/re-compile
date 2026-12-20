@@ -65,7 +65,9 @@ class S(
     val players: MutableList<P>,
 ) {
     var control: Int? = null
-    val noCompile = BooleanArray(2)
+    // turn number on which each player cannot compile (Metal 1), 0 = none
+    val noCompileTurn = IntArray(2)
+    fun noCompile(p: Int) = noCompileTurn[p] >= turn
     var winner: Int? = null
     var turn = 1
     val log = ArrayList<String>()
@@ -79,7 +81,7 @@ class S(
 
     fun copy(): S {
         val n = S(seed, uidN, current, names, controlRule, players.map { it.copy() }.toMutableList())
-        n.control = control; n.noCompile[0] = noCompile[0]; n.noCompile[1] = noCompile[1]
+        n.control = control; n.noCompileTurn[0] = noCompileTurn[0]; n.noCompileTurn[1] = noCompileTurn[1]
         n.winner = winner; n.turn = turn; n.evId = evId
         n.limbo = ArrayList(limbo.map { it.copy() })
         return n
@@ -301,7 +303,8 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
                         s.log("Life 3 is about to be covered.")
                         val g = s.find(uid)
                         if (g != null) {
-                            pickLine(f.p, "Life 3: play the top card of your deck face-down in another line", (0..2).filter { it != g.l })?.let { playTopFD(f.p, it) }
+                            if (s.players[f.p].deck.isNotEmpty())
+                                pickLine(f.p, "Life 3: play the top card of your deck face-down in another line", (0..2).filter { it != g.l && canPlayFD(f.p, it) })?.let { playTopFD(f.p, it) }
                         }
                     }
                 }
@@ -390,8 +393,17 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
     }
 
     // Playing the top card of the deck does nothing if the deck is empty (only draws reshuffle the trash).
+    // Metal 2 (top) and Plague 0 (bottom, uncovered) of the opponent forbid face-down plays in their line, also from the deck
+    fun canPlayFD(p: Int, l: Int): Boolean {
+        val o = 1 - p
+        val ot = s.topOf(o, l)
+        if (ot != null && ot.up && ot.id == "plague-0") return false
+        return !s.hasUp(o, "metal-2", l)
+    }
+
     suspend fun playTopFD(p: Int, l: Int) {
         if (s.players[p].deck.isEmpty()) return
+        if (!canPlayFD(p, l)) { s.log(s.who(p) + " cannot play a card face-down in line " + (l + 1) + "."); return }
         val c = s.players[p].deck.removeAt(s.players[p].deck.size - 1)
         c.up = false
         s.log(s.who(p) + " played the top card of the deck face-down in line " + (l + 1) + ".")
@@ -559,7 +571,7 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
             s.log(s.who(p) + " takes control.")
         }
         var compiled = false
-        if (s.noCompile[p]) {
+        if (s.noCompileTurn[p] == s.turn) {
             if (s.compilable(p).isNotEmpty()) s.log(s.who(p) + " cannot compile this turn.")
         } else {
             val cl = s.compilable(p)
@@ -590,7 +602,6 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
             }
         }
         phaseEffects(p, "end")
-        s.noCompile[p] = false
         s.current = o
         s.turn++
     }
@@ -648,7 +659,7 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
             "darkness-5" to discard1,
             "death-0" to Fx(middle = { c ->
                 val todo = others(c.line()).toMutableList()
-                while (todo.isNotEmpty()) {
+                while (todo.isNotEmpty() && c.ok()) {
                     val l = pickLine(c.p, "Death 0: which line first?", todo)!!
                     todo.remove(l)
                     pickCard(c.p, "Delete 1 card in line " + (l + 1), s.uncovered { it.l == l && it.c.uid != c.uid }, action = "delete")?.let { deleteCard(it) }
@@ -657,8 +668,7 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
             // Errata 10/2024: "Start: You may draw 1 card. If you do, delete 1 other card. Then, delete this card."
             "death-1" to Fx(start = { c ->
                 if (yesNo(c.p, "Death 1: draw 1 card and delete 1 other card? (Death 1 is deleted either way)", 1)) {
-                    drawCards(c.p, 1)
-                    if (c.ok()) pickCard(c.p, "Delete 1 other card", s.uncovered { it.c.uid != c.uid }, action = "delete")?.let { deleteCard(it) }
+                    if (drawCards(c.p, 1) > 0 && c.ok()) pickCard(c.p, "Delete 1 other card", s.uncovered { it.c.uid != c.uid }, action = "delete")?.let { deleteCard(it) }
                 }
                 if (c.ok()) deleteCard(c.uid)
             }),
@@ -693,7 +703,7 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
             "fire-5" to discard1,
             "gravity-0" to Fx(middle = { c ->
                 val l = c.line()
-                val n = (s.players[0].lines[l].size + s.players[1].lines[l].size) / 2
+                val n = if (canPlayFD(c.p, l)) (s.players[0].lines[l].size + s.players[1].lines[l].size) / 2 else 0
                 var k = 0
                 while (k < n) {
                     if (s.players[c.p].deck.isEmpty()) break
@@ -703,7 +713,7 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
                     s.players[c.p].lines[f.l].add(f.i, card)
                     k++
                 }
-                if (n > 0) s.log("Gravity 0 placed $n card(s) face-down under itself.")
+                if (k > 0) s.log("Gravity 0 placed $k card(s) face-down under itself.")
             }),
             "gravity-1" to Fx(middle = { c ->
                 drawCards(c.p, 2)
@@ -732,8 +742,7 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
                 middle = { c ->
                     val todo = (0..2).filter { s.players[c.p].lines[it].isNotEmpty() }.toMutableList()
                     while (todo.isNotEmpty()) {
-                        val f = s.find(c.uid)
-                        if (f == null || f.covered) break // stops once Life 0 is covered
+                        if (!c.ok()) break // stops once Life 0 is covered, flipped or gone
                         val l = pickLine(c.p, "Life 0: play in which line first?", todo)!!
                         todo.remove(l)
                         playTopFD(c.p, l)
@@ -742,7 +751,7 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
                 end = { c -> if (s.find(c.uid)?.covered == true) deleteCard(c.uid) },
             ),
             "life-1" to Fx(middle = { c ->
-                for (k in 0..1) pickCard(c.p, "Flip 1 card (" + (k + 1) + "/2)", s.uncovered(), action = "flip")?.let { flipCard(it) }
+                for (k in 0..1) { if (k == 1 && !c.ok()) break; pickCard(c.p, "Flip 1 card (" + (k + 1) + "/2)", s.uncovered(), action = "flip")?.let { flipCard(it) } }
             }),
             "life-2" to Fx(middle = { c ->
                 drawCards(c.p, 1)
@@ -802,8 +811,11 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
             "metal-0" to Fx(middle = { c -> pickCard(c.p, "Flip 1 card", s.uncovered(), action = "flip")?.let { flipCard(it) } }),
             "metal-1" to Fx(middle = { c ->
                 drawCards(c.p, 2)
-                if (c.ok()) s.noCompile[c.o] = true
-                s.log(s.who(c.o) + " cannot compile next turn.")
+                if (c.ok()) {
+                    // "your opponent cannot compile on their next turn": if it is their turn now, that is the one after
+                    s.noCompileTurn[c.o] = if (s.current == c.o) s.turn + 2 else s.turn + 1
+                    s.log(s.who(c.o) + " cannot compile on their next turn.")
+                }
             }),
             "metal-2" to Fx(),
             "metal-3" to Fx(middle = { c ->
@@ -818,13 +830,13 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
             "plague-1" to Fx(middle = { c -> discardCards(c.o, 1, 1, "Discard 1 card") }),
             "plague-2" to Fx(middle = { c ->
                 val n = discardCards(c.p, 1, 99, "Discard 1 or more cards; opponent discards that many plus 1")
-                if (n > 0 && c.ok()) discardCards(c.o, n + 1, n + 1, "Discard " + (n + 1) + " cards")
+                if (c.ok()) discardCards(c.o, n + 1, n + 1, "Discard " + (n + 1) + (if (n + 1 == 1) " card" else " cards"))
             }),
             "plague-3" to Fx(middle = { c ->
                 val noted = s.uncovered { it.c.up && it.c.uid != c.uid }.toMutableList()
                 while (true) {
                     noted.retainAll { u -> s.find(u)?.let { it.c.up && !it.covered } == true }
-                    if (noted.isEmpty()) break
+                    if (noted.isEmpty() || !c.ok()) break
                     val u = pickCard(c.p, "Plague 3: flip which card next?", noted, action = "flip") ?: break
                     noted.remove(u)
                     flipCard(u)
@@ -874,7 +886,10 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
                 pickCard(c.p, "Shift 1 of your opponent's face-down cards", s.uncovered { it.p == c.o && !it.c.up }, action = "shift")?.let { shiftTo(c.p, it) }
             }),
             "speed-5" to discard1,
-            "spirit-0" to Fx(middle = { c -> if (s.control == c.p) useControl(c.p); refresh(c.p); if (c.ok()) drawCards(c.p, 1) }),
+            "spirit-0" to Fx(middle = { c ->
+                if (s.players[c.p].hand.size < 5) { if (s.control == c.p) useControl(c.p); refresh(c.p) }
+                if (c.ok()) drawCards(c.p, 1)
+            }),
             "spirit-1" to Fx(
                 middle = { c -> drawCards(c.p, 2) },
                 start = { c ->
@@ -895,6 +910,7 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
             "water-1" to Fx(middle = { c ->
                 val todo = others(c.line()).toMutableList()
                 while (todo.isNotEmpty()) {
+                    if (!c.ok()) break
                     val l = pickLine(c.p, "Water 1: play in which line first?", todo)!!
                     todo.remove(l)
                     playTopFD(c.p, l)

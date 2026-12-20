@@ -159,7 +159,7 @@ object Ai {
             else if (a is Play) e.playCard(p, a.uid, a.line, a.up)
         } catch (x: Exception) { return Double.NEGATIVE_INFINITY }
         var v = evaluate(t, p)
-        if (main) { val o = 1 - p; if (!t.noCompile[o] && t.compilable(o).isNotEmpty()) v -= 18 }
+        if (main) { val o = 1 - p; if (t.noCompileTurn[o] != t.turn + 1 && t.compilable(o).isNotEmpty()) v -= 18 }
         return v
     }
 

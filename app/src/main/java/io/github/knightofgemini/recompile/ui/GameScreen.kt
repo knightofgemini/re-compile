@@ -177,7 +177,7 @@ private fun InfoBar(g: GameController, top: Boolean, motion: Motion) {
         Text("$who · hand ${pl.hand.size}", color = if (top) K.op else K.me, fontSize = 12.sp)
         Text("deck ${pl.deck.size} · trash ${pl.trash.size}", color = K.dim, fontSize = 12.sp)
         if (top) Text("Control: $ctl", color = K.dim, fontSize = 12.sp)
-        else Text(if (s.noCompile[g.me]) "No compile this turn" else if (s.noCompile[g.opp]) "Opponent can't compile next turn" else "", color = K.op, fontSize = 12.sp)
+        else Text(if (s.noCompile(g.me)) (if (s.current == g.me && s.noCompileTurn[g.me] == s.turn) "You can't compile this turn" else "You can't compile on your next turn") else if (s.noCompile(g.opp)) "Opponent can't compile on their next turn" else "", color = K.op, fontSize = 12.sp)
     }
 }
 
@@ -556,24 +556,16 @@ private fun ProtoChip(name: String, compiled: Boolean, flash: Float, g: GameCont
                 rot.snapTo(0f); rot.animateTo(90f, tween(260)); shown = compiled; rot.snapTo(-90f); rot.animateTo(0f, tween(260))
             }
         }
-        var zoom by remember { mutableStateOf(false) }
         val img = if (shown && side != null) side else face
         Box(
             Modifier.fillMaxWidth().height(if (big) 52.dp else 36.dp).graphicsLayer { rotationX = rot.value; cameraDistance = 12f * density }
                 .clip(RoundedCornerShape(8.dp)).background(Color.Black)
                 .border(if (flash > 0f) 2.dp else 1.dp, if (flash > 0f) K.hot.copy(alpha = flash) else if (shown) c else K.line, RoundedCornerShape(8.dp))
-                .clickable { zoom = true },
         ) {
             Image(img, name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
                 alignment = androidx.compose.ui.BiasAlignment(0f, if (shown && side != null) 0.74f else -0.1f))
             if (flash > 0f) Box(Modifier.fillMaxSize().background(K.hot.copy(alpha = 0.35f * flash)))
             if (shown && side == null) Text("✓", Modifier.align(Alignment.CenterEnd).padding(end = 6.dp), color = c, fontSize = 14.sp)
-        }
-        if (zoom) androidx.compose.ui.window.Dialog(onDismissRequest = { zoom = false }) {
-            Column(Modifier.clickable { zoom = false }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Image(face, name, Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.FillWidth)
-                if (side != null) Image(side, "$name compiled", Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).alpha(if (shown) 1f else 0.6f), contentScale = ContentScale.FillWidth)
-            }
         }
         return
     }
@@ -610,6 +602,17 @@ private fun Panel(g: GameController, ui: UiState, src: io.github.knightofgemini.
             }
             Text(text, color = if (req == null) K.dim else K.ink, fontWeight = if (req == null) FontWeight.Normal else FontWeight.Bold, fontSize = 14.sp, maxLines = 3)
         }
+        // who decides: the owner of the card whose text is resolving, unless the text says "your opponent ..."
+        val srcSide = src?.let { s.find(it.uid)?.p }
+        val who = when {
+            s.winner != null || src == null || srcSide == null -> null
+            req != null && req !is Req.PlayReq && srcSide != g.me -> "Opponent's card: its text makes you choose"
+            req != null && req !is Req.PlayReq && srcSide == g.me -> "Your card: you choose"
+            req == null && g.aiReq != null && srcSide == g.me -> "Your card's text makes the opponent choose"
+            req == null && g.aiReq != null -> "The opponent's card: the opponent chooses"
+            else -> null
+        }
+        if (who != null) Text(who, color = if (srcSide == g.me) K.me else K.op, fontSize = 12.sp)
         when (req) {
             is Req.PlayReq -> BoxWithConstraints {
                 val short = maxWidth < 330.dp
