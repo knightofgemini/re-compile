@@ -72,6 +72,8 @@ private class UiState {
     var zoomHand by mutableStateOf<String?>(null) // card id
     var preview by mutableStateOf<String?>(null)  // card id shown in the popup above the hand
     var sheet by mutableStateOf<String?>(null)  // menu | log | over | choice | reveal
+    var panelTop by mutableStateOf(Float.NaN)    // top of the action panel (Confirm, Skip...), window px
+    var rootBottom by mutableStateOf(Float.NaN)  // bottom of the game screen, window px
 }
 
 @Composable
@@ -98,7 +100,7 @@ fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame:
 
     fun answer(a: Any?) { ui.sheet = null; g.answer(a) }
 
-    BoxWithConstraints(Modifier.fillMaxSize().prismBackdrop(quiet = true).onGloballyPositioned { motion.root = it.boundsInWindow().topLeft }) {
+    BoxWithConstraints(Modifier.fillMaxSize().prismBackdrop(quiet = true).onGloballyPositioned { val b = it.boundsInWindow(); motion.root = b.topLeft; ui.rootBottom = b.bottom }) {
         val landscape = maxWidth > maxHeight
         val tablet = minOf(maxWidth, maxHeight) >= 600.dp
         val wide = maxWidth > 900.dp
@@ -147,7 +149,9 @@ fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame:
                 HandArea(g, ui, motion, horizontal = true, modifier = Modifier.height(if (tablet) 210.dp else if (Store.hasScans) 176.dp else 172.dp), big = tablet) { answer(it) }
             }
         }
-        ui.preview?.let { id -> HandPreview(id, landscape, tablet) { ui.preview = null; ui.sel = null } }
+        // in portrait the popup sits above the panel, so it never covers Confirm / Skip / Face up-down
+        val panelGap = if (!landscape && !ui.panelTop.isNaN() && !ui.rootBottom.isNaN()) with(LocalDensity.current) { (ui.rootBottom - ui.panelTop).toDp() + 8.dp } else null
+        ui.preview?.let { id -> HandPreview(id, landscape, tablet, panelGap, discard = req is Req.Hand) { ui.preview = null; ui.sel = null } }
         FxLayer(motion, me)
         StoryLayer(motion, sideChain = tablet && landscape) { uid -> if (s.find(uid) != null) ui.zoom = uid }
         DragLayer(g, motion)
@@ -677,7 +681,7 @@ private fun Panel(g: GameController, ui: UiState, src: io.github.knightofgemini.
     g.version // follow every game step
     val s = g.s
     val req = g.pending
-    Column(Modifier.fillMaxWidth().spectralPanel(K.violet, .07f).padding(horizontal = 10.dp, vertical = 6.dp).defaultMinSize(minHeight = 60.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().onGloballyPositioned { ui.panelTop = it.boundsInWindow().top }.spectralPanel(K.violet, .07f).padding(horizontal = 10.dp, vertical = 6.dp).defaultMinSize(minHeight = 60.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             src?.let { SourceChip(g, it) }
             val text = when {
@@ -1028,8 +1032,10 @@ private fun SideCard(g: GameController, ui: UiState, modifier: Modifier) {
 // Popup with the selected hand card, big enough to read; it doesn't block the board, so you can
 // still tap a line (or drag the card) to play it.
 @Composable
-private fun HandPreview(id: String, landscape: Boolean, tablet: Boolean, close: () -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxSize().navigationBarsPadding().padding(top = if (landscape) 56.dp else 84.dp, start = 12.dp, end = 12.dp, bottom = 12.dp),
+private fun HandPreview(id: String, landscape: Boolean, tablet: Boolean, bottomGap: androidx.compose.ui.unit.Dp?, discard: Boolean, close: () -> Unit) {
+    val outer = if (bottomGap != null) Modifier.fillMaxSize().padding(top = 84.dp, start = 12.dp, end = 12.dp, bottom = bottomGap)
+        else Modifier.fillMaxSize().navigationBarsPadding().padding(top = if (landscape) 56.dp else 84.dp, start = 12.dp, end = 12.dp, bottom = 12.dp)
+    BoxWithConstraints(outer,
         contentAlignment = if (landscape) Alignment.TopStart else Alignment.TopCenter) {
         val maxH = maxHeight
         Column(
@@ -1042,7 +1048,7 @@ private fun HandPreview(id: String, landscape: Boolean, tablet: Boolean, close: 
                 .verticalScroll(rememberScrollState()).padding(8.dp),
         ) {
             ZoomCard(id, inHand = true, up = true, covered = false, foot = null)
-            Text("Tap a highlighted line or drag the card to play it · tap here to close", Modifier.padding(top = 6.dp), color = K.dim, fontSize = 10.sp, lineHeight = 12.sp)
+            Text(if (discard) "Tap cards in your hand to select them, then Confirm · tap here to close" else "Tap a highlighted line or drag the card to play it · tap here to close", Modifier.padding(top = 6.dp), color = K.dim, fontSize = 10.sp, lineHeight = 12.sp)
         }
     }
 }

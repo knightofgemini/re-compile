@@ -30,6 +30,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -133,11 +134,11 @@ fun Btn(text: String, modifier: Modifier = Modifier, primary: Boolean = false, o
             .clip(K.shape)
             .background(bgc)
             .border(BorderStroke(1.dp, if (primary) K.pearl else if (on) K.me else K.line), K.shape)
-            .alpha(if (enabled) 1f else 0.4f)
+            .alpha(if (enabled) 1f else 0.5f)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(text, color = fg, fontWeight = if (primary || on) FontWeight.Bold else FontWeight.Medium, fontSize = 15.sp, textAlign = TextAlign.Center, maxLines = 1) }
+    ) { Text(text, color = fg, fontWeight = if (primary || on) FontWeight.Bold else FontWeight.Medium, fontSize = 15.sp, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }
 
 @Composable
