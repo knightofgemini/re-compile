@@ -128,6 +128,7 @@ fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame:
 
 @Composable
 private fun Header(g: GameController, ui: UiState) {
+    g.version // follow every game step
     val s = g.s
     Row(Modifier.fillMaxWidth().background(K.bg2).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Btn("☰", Modifier.width(48.dp)) { ui.sheet = "menu" }
@@ -140,6 +141,7 @@ private fun Header(g: GameController, ui: UiState) {
 
 @Composable
 private fun InfoBar(g: GameController, top: Boolean, motion: Motion) {
+    g.version // follow every game step
     val s = g.s
     val p = if (top) g.opp else g.me
     val pl = s.players[p]
@@ -158,6 +160,7 @@ private fun InfoBar(g: GameController, top: Boolean, motion: Motion) {
 
 @Composable
 private fun Board(g: GameController, ui: UiState, motion: Motion, src: io.github.knightofgemini.recompile.engine.Src?, modifier: Modifier, scans: Boolean, narrow: Boolean, answer: (Any?) -> Unit) {
+    g.version // follow every game step
     val s = g.s
     val req = g.pending
     val playLines: List<Int> = if (req is Req.PlayReq && ui.sel != null) req.plays.filter { it.uid == ui.sel && it.up == ui.faceUp }.map { it.line }.distinct() else emptyList()
@@ -184,6 +187,7 @@ private fun StackColumn(
     g: GameController, ui: UiState, motion: Motion, p: Int, l: Int, src: io.github.knightofgemini.recompile.engine.Src?, scans: Boolean, narrow: Boolean,
     highlight: Boolean, modifier: Modifier, answer: (Any?) -> Unit, over: Boolean = false,
 ) {
+    g.version // follow every game step
     val s = g.s
     val st = s.players[p].lines[l]
     val req = g.pending
@@ -242,6 +246,7 @@ private fun BoardCard(
     g: GameController, ui: UiState, motion: Motion, p: Int, l: Int, c: C, covered: Boolean, tiny: Boolean,
     src: io.github.knightofgemini.recompile.engine.Src?, scans: Boolean, narrow: Boolean, answer: (Any?) -> Unit, columnTap: () -> Boolean,
 ) {
+    g.version // follow every game step
     val s = g.s
     val req = g.pending
     val scope = rememberCoroutineScope()
@@ -304,6 +309,7 @@ private typealias Dp = androidx.compose.ui.unit.Dp
 
 @Composable
 private fun ScanCard(g: GameController, c: C, covered: Boolean, scan: androidx.compose.ui.graphics.ImageBitmap, isSrc: Boolean, src: io.github.knightofgemini.recompile.engine.Src?, zoneGlow: String?, glow: Float) {
+    g.version // follow every game step
     val zones = zonesOf(c.id, up = true, covered = covered, inHand = false)
     if (covered) {
         Box(Modifier.fillMaxWidth().height(28.dp).background(Color.Black)) {
@@ -359,6 +365,7 @@ fun zonesOf(id: String, up: Boolean, covered: Boolean, inHand: Boolean): Map<Str
 
 @Composable
 private fun DrawnCard(g: GameController, p: Int, l: Int, c: C, up: Boolean, covered: Boolean, tiny: Boolean, isSrc: Boolean, src: io.github.knightofgemini.recompile.engine.Src?) {
+    g.version // follow every game step
     val s = g.s
     val d = c.def
     val color = if (up) K.pc(d.protocol) else Color(0xFF3B4A5A)
@@ -402,6 +409,7 @@ private fun DrawnCard(g: GameController, p: Int, l: Int, c: C, up: Boolean, cove
 
 @Composable
 private fun ProtoCell(g: GameController, motion: Motion, l: Int, modifier: Modifier) {
+    g.version // follow every game step
     val s = g.s
     val a = s.total(g.opp, l)
     val b = s.total(g.me, l)
@@ -449,6 +457,7 @@ private fun ProtoChip(name: String, compiled: Boolean, flash: Float) {
 // ---------- panel ----------
 @Composable
 private fun Panel(g: GameController, ui: UiState, src: io.github.knightofgemini.recompile.engine.Src?, answer: (Any?) -> Unit) {
+    g.version // follow every game step
     val s = g.s
     val req = g.pending
     Column(Modifier.fillMaxWidth().background(K.bg2).padding(horizontal = 10.dp, vertical = 6.dp).defaultMinSize(minHeight = 60.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -499,6 +508,7 @@ private fun SourceChip(g: GameController, src: io.github.knightofgemini.recompil
 // ---------- hand ----------
 @Composable
 private fun HandArea(g: GameController, ui: UiState, motion: Motion, horizontal: Boolean, modifier: Modifier, answer: (Any?) -> Unit) {
+    g.version // follow every game step
     val hand = g.s.players[g.me].hand
     val scroll = rememberScrollState()
     Box(modifier.fillMaxWidth().background(K.bg2)) {
@@ -520,6 +530,7 @@ private fun HandArea(g: GameController, ui: UiState, motion: Motion, horizontal:
 
 @Composable
 private fun HandCard(g: GameController, ui: UiState, motion: Motion, c: C, horizontalHand: Boolean, modifier: Modifier, answer: (Any?) -> Unit) {
+    g.version // follow every game step
     val req = g.pending
     val scope = rememberCoroutineScope()
     val playable = req is Req.PlayReq && req.plays.any { it.uid == c.uid }
@@ -696,6 +707,7 @@ private fun GhostFace(snap: Motion.Snap) {
 
 @Composable
 private fun DragLayer(g: GameController, motion: Motion) {
+    g.version // follow every game step
     val d = motion.drag ?: return
     val c = g.s.players[g.me].hand.firstOrNull { it.uid == d.uid } ?: return
     val dens = LocalDensity.current
@@ -725,6 +737,7 @@ private fun ToastLayer(motion: Motion) {
 
 @Composable
 private fun ZoomOverlay(g: GameController, uid: Int?, handId: String?, close: () -> Unit) {
+    g.version // follow every game step
     val s = g.s
     val f = uid?.let { s.find(it) }
     val id = handId ?: f?.c?.id ?: run { close(); return }
@@ -793,6 +806,7 @@ fun ZoomCard(id: String, inHand: Boolean, up: Boolean, covered: Boolean, foot: S
 // ---------- sheets ----------
 @Composable
 private fun Sheets(g: GameController, ui: UiState, onMenu: () -> Unit, onNewGame: () -> Unit, answer: (Any?) -> Unit) {
+    g.version // follow every game step
     val which = ui.sheet ?: return
     val req = g.pending
     val dismissable = which != "choice"
