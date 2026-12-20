@@ -5,6 +5,8 @@ on:
   workflow_dispatch:
   push:
     branches: [native]
+permissions:
+  contents: write
 jobs:
   shots:
     runs-on: ubuntu-latest
@@ -45,3 +47,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: shots, path: shots }
+      - name: Screenshots in the branch "shots"
+        if: always()
+        run: |
+          mkdir -p /tmp/out && cp -r shots/. /tmp/out/ 2>/dev/null || true
+          cd /tmp/out && git init -q && git add -A
+          git -c user.name=Claude -c user.email=noreply@anthropic.com commit -qm "shots ${{ github.sha }}" || exit 0
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/shots
