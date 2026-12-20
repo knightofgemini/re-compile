@@ -142,7 +142,7 @@ fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame:
                 HandArea(g, ui, motion, horizontal = true, modifier = Modifier.height(if (tablet) 210.dp else if (Store.hasScans) 176.dp else 172.dp), big = tablet) { answer(it) }
             }
         }
-        ui.preview?.let { id -> HandPreview(id, landscape) { ui.preview = null; ui.sel = null } }
+        ui.preview?.let { id -> HandPreview(id, landscape, tablet) { ui.preview = null; ui.sel = null } }
         FxLayer(motion, me)
         DragLayer(g, motion)
         ToastLayer(motion)
@@ -1021,13 +1021,18 @@ private fun SideCard(g: GameController, ui: UiState, modifier: Modifier) {
 // Popup with the selected hand card, big enough to read; it doesn't block the board, so you can
 // still tap a line (or drag the card) to play it.
 @Composable
-private fun HandPreview(id: String, landscape: Boolean, close: () -> Unit) {
-    Box(Modifier.fillMaxSize().padding(top = if (landscape) 56.dp else 84.dp, start = 12.dp, end = 12.dp),
+private fun HandPreview(id: String, landscape: Boolean, tablet: Boolean, close: () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize().navigationBarsPadding().padding(top = if (landscape) 56.dp else 84.dp, start = 12.dp, end = 12.dp, bottom = 12.dp),
         contentAlignment = if (landscape) Alignment.TopStart else Alignment.TopCenter) {
+        val maxH = maxHeight
         Column(
-            Modifier.widthIn(max = if (landscape) 200.dp else 230.dp).fillMaxWidth(if (landscape) 0.32f else 0.6f)
+            // fraction first, then the cap: the other way round the cap is scaled too (0.6 × 230dp) and the
+            // popup shrinks to a thin column. Scrolls if a tall card doesn't fit (phone landscape).
+            Modifier.fillMaxWidth(if (landscape) 0.34f else 0.62f).widthIn(max = if (tablet) 330.dp else if (landscape) 220.dp else 250.dp)
+                .heightIn(max = maxH)
                 .shadow(18.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).background(K.bg2.copy(alpha = 0.96f))
-                .border(1.dp, K.me.copy(alpha = 0.6f), RoundedCornerShape(14.dp)).clickable(onClick = close).padding(8.dp),
+                .border(1.dp, K.me.copy(alpha = 0.6f), RoundedCornerShape(14.dp)).clickable(onClick = close)
+                .verticalScroll(rememberScrollState()).padding(8.dp),
         ) {
             ZoomCard(id, inHand = true, up = true, covered = false, foot = null)
             Text("Tap a highlighted line or drag the card to play it · tap here to close", Modifier.padding(top = 6.dp), color = K.dim, fontSize = 10.sp, lineHeight = 12.sp)
@@ -1035,6 +1040,7 @@ private fun HandPreview(id: String, landscape: Boolean, close: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ZoomCard(id: String, inHand: Boolean, up: Boolean, covered: Boolean, foot: String?) {
     val d = Cards.byId[id]!!
@@ -1053,7 +1059,9 @@ fun ZoomCard(id: String, inHand: Boolean, up: Boolean, covered: Boolean, foot: S
                 ErrataPlates(id, maxWidth, maxHeight)
                 ZoneOverlays(if (inHand) zones.mapValues { "on" } else zones, null, null, 0f, maxHeight)
             }
-            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            // FlowRow: in a narrow popup the chips wrap to a new line instead of squeezing the later ones
+            // into a 1-letter-wide, very tall column (cards with two or three effect zones).
+            FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (z in listOf("top", "middle", "bottom")) if (zones[z] != "none") {
                     val on = !inHand && zones[z] == "on"
                     Row(Modifier.clip(RoundedCornerShape(99.dp)).background(K.bg2).border(1.dp, if (on) K.zone(z) else K.line, RoundedCornerShape(99.dp)).padding(horizontal = 8.dp, vertical = 3.dp),
