@@ -96,7 +96,7 @@ private fun StoryLoop(story: Story) {
             story.queue.removeAt(0)
             story.shown = b
             val base = when (Store.fxSpeed) { "slow" -> 2300L; "fast" -> 1200L; else -> 1700L }
-            val opp = if (b.p != story.me) 1.4f else 1f
+            val opp = if (b.p != story.me) 2f else 1f
             delay(((if (story.queue.size >= 2) base * 0.6f else base.toFloat()) * opp).toLong())
         }
     }
@@ -125,7 +125,7 @@ private fun Banner(story: Story, b: Beat, onTap: () -> Unit) {
     val col = ownerColor(story, b.p)
     val text = story.text(b)
     val bar = remember(b.key) { Animatable(1f) }
-    LaunchedEffect(b.key) { bar.animateTo(0f, tween(((if (Store.fxSpeed == "slow") 2300 else if (Store.fxSpeed == "fast") 1200 else 1700) * (if (b.p != story.me) 1.4f else 1f)).toInt(), easing = LinearEasing)) }
+    LaunchedEffect(b.key) { bar.animateTo(0f, tween(((if (Store.fxSpeed == "slow") 2300 else if (Store.fxSpeed == "fast") 1200 else 1700) * (if (b.p != story.me) 2f else 1f)).toInt(), easing = LinearEasing)) }
     Box(
         Modifier.fillMaxWidth().heightIn(min = 54.dp).height(IntrinsicSize.Min).clip(K.panelShape).background(K.bg2.copy(alpha = .96f))
             .border(1.dp, col, K.panelShape).clickable(onClick = onTap),

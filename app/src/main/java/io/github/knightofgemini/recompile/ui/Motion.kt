@@ -74,7 +74,7 @@ class Motion {
         version = v
         story.me = me
         story.feed(s)
-        slow = if (s.current != me && s.winner == null) 1.7f else 1f
+        slow = if (s.current != me && s.winner == null) 2.6f else 1f
         moves.clear()
         prevBoard = HashMap(board); prevHand = HashMap(hand)
         dragFrom?.let { prevHand[it.first] = it.second }

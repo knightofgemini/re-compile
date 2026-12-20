@@ -61,8 +61,8 @@ object Store {
     fun saveFxSpeed(v: String) { fxSpeed = v; prefs.edit().putString("fxSpeed", v).apply() }
     fun fxPauseMs() = when (fxSpeed) { "slow" -> 1100L; "fast" -> 0L; else -> 550L }
     // the opponent's moves are slower, so each one can be followed
-    fun oppPauseMs() = when (fxSpeed) { "slow" -> 2400L; "fast" -> 700L; else -> 1500L }
-    fun oppThinkMs(play: Boolean) = when (fxSpeed) { "slow" -> if (play) 2200L else 1700L; "fast" -> if (play) 900L else 650L; else -> if (play) 1500L else 1100L }
+    fun oppPauseMs() = when (fxSpeed) { "slow" -> 4200L; "fast" -> 1400L; else -> 3000L }
+    fun oppThinkMs(play: Boolean) = when (fxSpeed) { "slow" -> if (play) 3800L else 3000L; "fast" -> if (play) 1500L else 1100L; else -> if (play) 2800L else 2200L }
     fun saveFirst(v: String) { firstPref = v; prefs.edit().putString("first", v).apply() }
 
     // ---------- official errata (from the Compile Codex PDF) ----------
