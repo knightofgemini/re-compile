@@ -1,6 +1,6 @@
 # Compile per Android
 
-App per giocare a **Compile: Main 1** sul telefono contro un avversario controllato dal computer. Include il draft dei protocolli e tutte le 72 carte dei 12 protocolli. L'interfaccia è in inglese.
+App Android nativa (Kotlin + Jetpack Compose) per giocare a **Compile: Main 1** contro l'IA o online tra due telefoni. Contiene il draft dei protocolli, tutte le 72 carte dei 12 protocolli e le zone TOP/MID/BOT delle carte. Le carte si trascinano sulle linee e sono animate: flip in 3D, spostamenti, distruzioni. Funziona in verticale e in orizzontale. L'interfaccia è in inglese.
 
 ## Scaricare l'APK
 
@@ -14,44 +14,40 @@ Funzionano come in Digital Gate:
 2. all'avvio l'app controlla quella release: se la build è più recente della sua, mostra *New version available*;
 3. con *Install* l'APK si scarica dal browser del telefono e si installa sopra l'app.
 
-Tutti gli APK sono firmati con la stessa chiave (`android-keys/debug.keystore`), quindi ogni versione si installa sopra la precedente. **Non cambiare la chiave.**
+Tutti gli APK sono firmati con la stessa chiave (`android-keys/debug.keystore`) e hanno lo stesso identificativo della versione precedente, quindi ogni versione si installa sopra l'altra. **Non cambiare la chiave né l'identificativo.**
 
-I push su altri rami costruiscono soltanto, senza pubblicare (l'APK resta negli artifact dell'esecuzione). Per un APK di prova senza toccare *latest*: *Actions → App (build and publish) → Run workflow* con **prova** attivo; esce nella pre-release *prova* e non mostra avvisi di aggiornamento.
+I push su altri rami costruiscono soltanto, senza pubblicare. Per un APK di prova senza toccare *latest*: *Actions → App (build and publish) → Run workflow* con **prova** attivo; esce nella pre-release *prova* e non mostra avvisi di aggiornamento.
 
-## Testi delle carte
+## Prova sull'emulatore
 
-L'app contiene dei testi provvisori, scritti con parole proprie ma con la stessa meccanica delle carte. Per avere i testi originali, dall'app apri **Card texts**:
+*Actions → Emulator check (screenshots) → Run workflow*: avvia l'app su un emulatore Android, fa una partita dimostrativa (l'IA gioca per entrambi), in verticale e in orizzontale, e salva le schermate nel ramo `shots`.
 
-- **Download texts** scarica il database delle carte da ryanascherr.github.io/compile;
-- **Choose file** carica lo `script.js` di quel database, oppure un JSON di carte con `protocol`, `value`, `top`, `middle` e `bottom`.
+## Testi e immagini delle carte
 
-Una volta importati gli originali, i testi provvisori non vengono più mostrati.
+L'app contiene testi provvisori scritti con parole proprie, con la stessa meccanica delle carte. Da **Card texts & images**:
+
+- **Download texts** / **Choose file**: importa i testi originali dal database di ryanascherr.github.io/compile (o dal suo `script.js`). Dopo l'importazione i testi provvisori non si vedono più.
+- **Download images** / **Choose mod file**: scarica le scansioni delle 72 carte (i fogli usati dalla mod di Tabletop Simulator) oppure le legge dal file `.json` della mod. Vengono ritagliate e salvate solo sul telefono: nel repository non ci sono immagini.
+
+## Online
+
+*Play online*: chi crea la stanza riceve un codice da mandare all'avversario, che lo inserisce in *Join*. Le mosse passano da un server MQTT pubblico e gratuito (`broker.emqx.io`): ogni telefono calcola la partita da solo con lo stesso seme e si scambiano solo le scelte. Se la connessione cade, i messaggi mancanti vengono rimandati.
 
 ## Struttura
 
 | Percorso | Contenuto |
 | --- | --- |
-| `src/engine.js` | Motore: regole, effetti delle 72 carte, IA |
-| `src/ui.js`, `src/index.src.html` | Interfaccia mobile |
-| `src/cards-placeholder.json` | Valori delle carte e testi provvisori |
-| `scripts/build.mjs` | Crea `www/index.html`, un'unica pagina con tutto dentro |
-| `tests/engine.test.js` | Migliaia di partite automatiche per controllare il motore |
-| `.github/workflows/build.yml` | Prova, compila e pubblica l'APK |
+| `app/src/main/java/.../engine/` | Motore: regole, effetti delle 72 carte, IA |
+| `app/src/main/java/.../ui/` | Interfaccia (Compose): menu, draft, tavolo, animazioni |
+| `app/src/main/java/.../game/` | Svolgimento della partita (giocatore, IA, avversario online) |
+| `app/src/main/java/.../net/` | Gioco online (MQTT) |
+| `app/src/main/java/.../data/` | Impostazioni, testi, scansioni, aggiornamenti |
+| `app/src/test/` | Test del motore (migliaia di partite, replay identico per l'online) |
+| `.github/workflows/build.yml` | Test, compilazione e pubblicazione dell'APK |
+| `.github/workflows/emulator.yml` | Schermate dall'emulatore |
 | `android-keys/debug.keystore` | Chiave fissa di firma degli APK |
+| `web/` | Versione web/Capacitor precedente (non più pubblicata) |
 
 ## Sviluppo sul PC (facoltativo)
 
-Serve Node.js 24 o superiore.
-
-```
-npm install
-npm test          # prova il motore
-npm run build     # crea www/index.html, che si può aprire nel browser
-```
-
-Per lavorare all'app Android con Android Studio: `npx cap add android`, poi `npm run android` e `npx cap open android`.
-
-## Prossimi passi
-
-- Gioco online tra due telefoni con un codice stanza.
-- Salvataggio della partita in corso.
+Con Android Studio: apri la cartella del repository. Da riga di comando, con Gradle 8.11 e JDK 17: `gradle :app:testDebugUnitTest` e `gradle :app:assembleDebug`.

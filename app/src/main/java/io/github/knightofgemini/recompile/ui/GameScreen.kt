@@ -475,12 +475,15 @@ private fun Panel(g: GameController, ui: UiState, src: io.github.knightofgemini.
             Text(text, color = if (req == null) K.dim else K.ink, fontWeight = if (req == null) FontWeight.Normal else FontWeight.Bold, fontSize = 14.sp, maxLines = 3)
         }
         when (req) {
-            is Req.PlayReq -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (req.plays.isNotEmpty()) {
-                    Btn("▲ Face up", Modifier.weight(1f), on = ui.faceUp, enabled = req.plays.any { it.up }) { ui.faceUp = true }
-                    Btn("▼ Face down", Modifier.weight(1f), on = !ui.faceUp, enabled = req.plays.any { !it.up }) { ui.faceUp = false }
+            is Req.PlayReq -> BoxWithConstraints {
+                val short = maxWidth < 330.dp
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (req.plays.isNotEmpty()) {
+                        Btn(if (short) "▲ Up" else "▲ Face up", Modifier.weight(1f), on = ui.faceUp, enabled = req.plays.any { it.up }) { ui.faceUp = true }
+                        Btn(if (short) "▼ Down" else "▼ Face down", Modifier.weight(1f), on = !ui.faceUp, enabled = req.plays.any { !it.up }) { ui.faceUp = false }
+                    }
+                    if (req.canRefresh) Btn("Refresh", Modifier.weight(1f)) { answer(Refresh) }
                 }
-                if (req.canRefresh) Btn("Refresh", Modifier.weight(1f)) { answer(Refresh) }
             }
             is Req.Card -> if (req.optional) Btn("Skip", Modifier.fillMaxWidth()) { answer(null) }
             is Req.Line -> if (req.optional) Btn("Skip", Modifier.fillMaxWidth()) { answer(null) }

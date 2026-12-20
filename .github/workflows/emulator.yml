@@ -1,10 +1,8 @@
 name: Emulator check (screenshots)
-# Manual: builds a debug APK of the chosen branch, runs it on an Android emulator and saves screenshots
-# (portrait and landscape, a demo game where the AI plays both sides) in the artifact "shots".
+# Manual (Actions → Emulator check → Run workflow): builds a debug APK of the chosen branch, runs it on an Android emulator and saves screenshots
+# (portrait and landscape, a demo game where the AI plays both sides) in the branch "shots".
 on:
   workflow_dispatch:
-  push:
-    branches: [native]
 permissions:
   contents: write
 jobs:
