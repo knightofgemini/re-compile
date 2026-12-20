@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,6 +18,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -29,21 +35,28 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 object K {
-    val bg = Color(0xFF0A0E13)
-    val bg2 = Color(0xFF121922)
-    val bg3 = Color(0xFF1B2430)
-    val ink = Color(0xFFE5EEF0)
-    val dim = Color(0xFF8A9AA6)
-    val me = Color(0xFF3FE0D0)
-    val op = Color(0xFFFF4D82)
-    val hot = Color(0xFFFFD23F)
-    val line = Color(0xFF26323F)
-    val zt = Color(0xFF7AA2FF)
-    val zm = Color(0xFFFFD23F)
-    val zb = Color(0xFFC084FC)
-    val tgt = Color(0xFFB6FF3B)
-    val dark = Color(0xFF071425)
+    val bg = Color(0xFF090A10)
+    val bg2 = Color(0xFF11121B)
+    val bg3 = Color(0xFF1C1D2A)
+    val ink = Color(0xFFF3F0F7)
+    val dim = Color(0xFFAAA9BA)
+    val me = Color(0xFF78E5E0)
+    val op = Color(0xFFFF80B7)
+    val hot = Color(0xFFF7CB71)
+    val line = Color(0xFF353649)
+    val zt = Color(0xFF92B2FF)
+    val zm = Color(0xFFF7CB71)
+    val zb = Color(0xFFD4A5FF)
+    val tgt = Color(0xFFCCFA74)
+    val dark = Color(0xFF101019)
     val disp = FontFamily.Monospace
+    val violet = Color(0xFFA997F5)
+    val coral = Color(0xFFFFA18D)
+    val pearl = Color(0xFFF0EAFB)
+    val shape = CutCornerShape(topStart = 0.dp, topEnd = 8.dp, bottomEnd = 0.dp, bottomStart = 8.dp)
+    val panelShape = CutCornerShape(topStart = 0.dp, topEnd = 14.dp, bottomEnd = 0.dp, bottomStart = 14.dp)
+    val laneShape = CutCornerShape(6.dp)
+
 
     val proto = mapOf(
         "Darkness" to Color(0xFF8A6BFF), "Death" to Color(0xFFC9506B), "Fire" to Color(0xFFFF6A3D), "Gravity" to Color(0xFFE0952E),
@@ -61,6 +74,44 @@ object K {
     )
 }
 
+// Original UI surfaces: the artwork remains the focal point. These cached fields
+// are deliberately static; they do not add an animation loop during a game.
+fun Modifier.prismBackdrop(quiet: Boolean = false): Modifier = drawWithCache {
+    val ink = if (quiet) .035f else .10f
+    val field = Brush.radialGradient(
+        listOf(K.violet.copy(alpha = if (quiet) .11f else .24f), Color.Transparent),
+        center = Offset(size.width * .78f, size.height * .18f),
+        radius = size.width.coerceAtLeast(size.height).coerceAtLeast(1f) * .64f,
+    )
+    val cool = Brush.radialGradient(
+        listOf(K.me.copy(alpha = if (quiet) .055f else .16f), Color.Transparent),
+        center = Offset(size.width * .08f, size.height * .76f),
+        radius = size.width.coerceAtLeast(size.height).coerceAtLeast(1f) * .52f,
+    )
+    val path = Path().apply {
+        moveTo(0f, size.height * .14f)
+        lineTo(size.width * .28f, size.height * .14f)
+        lineTo(size.width * .51f, size.height * .32f)
+        lineTo(size.width, size.height * .32f)
+        moveTo(0f, size.height * .82f)
+        lineTo(size.width * .58f, size.height * .82f)
+        lineTo(size.width * .78f, size.height * .67f)
+        lineTo(size.width, size.height * .67f)
+    }
+    onDrawBehind {
+        drawRect(K.bg)
+        drawRect(field)
+        drawRect(cool)
+        drawPath(path, K.pearl.copy(alpha = ink), style = Stroke(width = 1.dp.toPx()))
+    }
+}
+
+fun Modifier.spectralPanel(accent: Color = K.violet, strength: Float = .10f): Modifier = drawWithCache {
+    val tint = Brush.linearGradient(listOf(K.bg2, K.bg3, K.bg2))
+    val glow = Brush.horizontalGradient(listOf(accent.copy(alpha = strength), Color.Transparent))
+    onDrawBehind { drawRect(tint); drawRect(glow) }
+}
+
 // "**bold**" parts from imported texts; for placeholder texts, the lead before ":" is bold.
 fun rich(t: String): AnnotatedString = buildAnnotatedString {
     if (t.contains("**")) {
@@ -74,19 +125,19 @@ fun rich(t: String): AnnotatedString = buildAnnotatedString {
 
 @Composable
 fun Btn(text: String, modifier: Modifier = Modifier, primary: Boolean = false, on: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
-    val bgc = when { primary -> K.me; on -> K.me.copy(alpha = 0.08f); else -> K.bg3 }
+    val bgc = when { primary -> Brush.horizontalGradient(listOf(K.me, K.pearl, K.violet)); on -> Brush.horizontalGradient(listOf(K.me.copy(alpha = .16f), K.bg2)); else -> Brush.horizontalGradient(listOf(K.bg3, K.bg2)) }
     val fg = when { primary -> K.dark; on -> K.me; else -> K.ink }
     Box(
         modifier
             .defaultMinSize(minHeight = 44.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(K.shape)
             .background(bgc)
-            .border(BorderStroke(1.dp, if (primary || on) K.me else K.line), RoundedCornerShape(10.dp))
+            .border(BorderStroke(1.dp, if (primary) K.pearl else if (on) K.me else K.line), K.shape)
             .alpha(if (enabled) 1f else 0.4f)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(text, color = fg, fontWeight = if (primary) FontWeight.Bold else FontWeight.Normal, fontSize = 15.sp, textAlign = TextAlign.Center, maxLines = 1) }
+    ) { Text(text, color = fg, fontWeight = if (primary || on) FontWeight.Bold else FontWeight.Medium, fontSize = 15.sp, textAlign = TextAlign.Center, maxLines = 1) }
 }
 
 @Composable

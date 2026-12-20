@@ -1,5 +1,6 @@
 package io.github.knightofgemini.recompile.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,7 +15,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -22,12 +26,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.knightofgemini.recompile.BuildConfig
+import io.github.knightofgemini.recompile.R
 import io.github.knightofgemini.recompile.data.Store
 import io.github.knightofgemini.recompile.engine.Cards
 
 @Composable
 fun Page(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().background(K.bg).systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 14.dp),
+    Column(Modifier.fillMaxSize().prismBackdrop().systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Btn("←", Modifier.width(48.dp), onClick = onBack)
@@ -39,34 +44,80 @@ fun Page(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() 
 
 @Composable
 fun Section(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(K.bg2).border(1.dp, K.line, RoundedCornerShape(12.dp)).padding(14.dp),
+    Column(Modifier.fillMaxWidth().clip(K.panelShape).spectralPanel().border(1.dp, K.line, K.panelShape).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
 }
 
 @Composable
 fun Menu(hasGame: Boolean, onResume: () -> Unit, onAi: () -> Unit, onOnline: () -> Unit, onTexts: () -> Unit, onRules: () -> Unit) {
-    Column(
-        Modifier.fillMaxSize().background(K.bg).systemBarsPadding().verticalScroll(rememberScrollState()).padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-    ) {
-        Text("COMPILE", color = K.me, fontFamily = K.disp, fontWeight = FontWeight.Bold, fontSize = 48.sp)
-        Text("Main 1 · two rogue AIs, three protocols each", color = K.dim, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(8.dp))
-        val w = Modifier.widthIn(max = 320.dp).fillMaxWidth()
-        if (hasGame) Btn("Resume game", w, onClick = onResume)
-        Btn("Play vs AI", w, primary = true, onClick = onAi)
-        Btn("Play online", w, onClick = onOnline)
-        Btn("Card texts & images", w, onClick = onTexts)
-        Btn("How to play", w, onClick = onRules)
-        Column(w, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Screen", color = K.dim, fontSize = 13.sp)
-            Seg(listOf("auto" to "Auto", "portrait" to "Portrait", "landscape" to "Landscape"), Store.orientation) { Store.saveOrientation(it) }
+    BoxWithConstraints(Modifier.fillMaxSize().prismBackdrop().systemBarsPadding()) {
+        val wide = maxWidth > maxHeight && maxWidth >= 600.dp
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            if (wide) {
+                Row(Modifier.fillMaxWidth().widthIn(max = 1080.dp), horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    MenuHero(Modifier.weight(1f).heightIn(min = 260.dp).aspectRatio(1.15f))
+                    MenuActions(hasGame, onResume, onAi, onOnline, onTexts, onRules, Modifier.weight(1f))
+                }
+            } else {
+                MenuHero(Modifier.widthIn(max = 460.dp).fillMaxWidth().aspectRatio(1.38f))
+                MenuActions(hasGame, onResume, onAi, onOnline, onTexts, onRules, Modifier.widthIn(max = 460.dp).fillMaxWidth())
+            }
+            if (BuildConfig.APP_BUILD > 0) Text("Build ${BuildConfig.APP_BUILD}", color = K.dim, fontSize = 11.sp)
         }
-        Text(
-            (if (Store.scans.isNotEmpty()) "Card scans in use. " else "") + (if (Store.originals != null) "Original card texts loaded." else "Using built-in placeholder texts."),
-            color = K.dim, fontSize = 13.sp, textAlign = TextAlign.Center,
-        )
-        if (BuildConfig.APP_BUILD > 0) Text("Build ${BuildConfig.APP_BUILD}", color = K.dim, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun MenuHero(modifier: Modifier) {
+    Box(modifier.clip(K.panelShape).background(K.bg3).border(1.dp, K.violet.copy(alpha = .55f), K.panelShape)) {
+        Image(painterResource(R.drawable.prism_hero), contentDescription = null, modifier = Modifier.matchParentSize(),
+            contentScale = ContentScale.Crop)
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(
+            K.bg.copy(alpha = .06f), K.bg.copy(alpha = .12f), K.bg.copy(alpha = .94f)))))
+        Column(Modifier.align(Alignment.BottomStart).padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("re:compile", color = K.ink, fontWeight = FontWeight.Black, fontSize = 38.sp, letterSpacing = (-1.9).sp, maxLines = 1)
+            Box(Modifier.width(75.dp).height(3.dp).background(Brush.horizontalGradient(listOf(K.me, K.violet, K.coral))))
+            Text("Main 1", color = K.pearl, fontFamily = K.disp, fontSize = 13.sp, letterSpacing = 1.sp)
+        }
+    }
+}
+
+@Composable
+private fun MenuActions(hasGame: Boolean, onResume: () -> Unit, onAi: () -> Unit, onOnline: () -> Unit, onTexts: () -> Unit, onRules: () -> Unit, modifier: Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (hasGame) Btn("Resume game", Modifier.fillMaxWidth(), primary = true, onClick = onResume)
+        ModeTile("Play vs AI", "Solo game", K.me, onAi)
+        ModeTile("Play online", "Create or join a room", K.violet, onOnline)
+        Btn("Card texts & images", Modifier.fillMaxWidth(), onClick = onTexts)
+        Btn("How to play", Modifier.fillMaxWidth(), onClick = onRules)
+        Column(Modifier.fillMaxWidth().clip(K.panelShape).spectralPanel().border(1.dp, K.line, K.panelShape).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Screen", color = K.dim, fontSize = 12.sp)
+            Seg(listOf("auto" to "Auto", "portrait" to "Portrait", "landscape" to "Landscape"), Store.orientation) { Store.saveOrientation(it) }
+            Text(
+                (if (Store.scans.isNotEmpty()) "Card scans in use. " else "") + (if (Store.originals != null) "Original card texts loaded." else "Using built-in placeholder texts."),
+                color = K.dim, fontSize = 12.sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ModeTile(title: String, subtitle: String, accent: Color, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 75.dp).clip(K.panelShape).spectralPanel(accent, .20f)
+        .border(1.dp, accent.copy(alpha = .50f), K.panelShape).clickable(onClick = onClick).padding(horizontal = 15.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.width(4.dp).height(38.dp).background(Brush.verticalGradient(listOf(accent, accent.copy(alpha = .10f)))))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, color = K.ink, fontWeight = FontWeight.Bold, fontSize = 21.sp)
+            Text(subtitle, color = K.dim, fontSize = 12.sp)
+        }
+        Text("→", color = accent, fontSize = 27.sp)
     }
 }
 
@@ -110,9 +161,9 @@ fun DraftBoard(d: DraftState, title: String, oppName: String, onBack: () -> Unit
                 val scan = Store.protocolScan(n)
                 val mine = n in d.picks[d.me]
                 val theirs = n in d.picks[1 - d.me]
-                val ring = if (mine) K.me else if (theirs) K.op else K.line
+                val ring = if (mine) K.me else if (theirs) K.op else K.pc(n).copy(alpha = .4f)
                 Box(
-                    Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(K.bg3).border(if (mine || theirs) 2.dp else 1.dp, ring, RoundedCornerShape(10.dp))
+                    Modifier.weight(1f).clip(K.shape).spectralPanel(K.pc(n), .20f).border(if (mine || theirs) 2.dp else 1.dp, ring, K.shape)
                         .alpha(if (n in taken) 0.35f else 1f).clickable(enabled = ok) { onPick(n) },
                 ) {
                     if (scan != null) {
@@ -139,7 +190,7 @@ fun DraftBoard(d: DraftState, title: String, oppName: String, onBack: () -> Unit
 private fun Chips(who: String, list: List<String>) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("$who:", color = K.dim, fontSize = 12.sp)
-        list.forEach { Text(it, Modifier.clip(RoundedCornerShape(99.dp)).border(1.dp, K.pc(it), RoundedCornerShape(99.dp)).padding(horizontal = 10.dp, vertical = 3.dp), color = K.ink, fontSize = 13.sp) }
+        list.forEach { Text(it, Modifier.clip(K.shape).spectralPanel(K.pc(it), .14f).border(1.dp, K.pc(it), K.shape).padding(horizontal = 10.dp, vertical = 3.dp), color = K.ink, fontSize = 13.sp) }
     }
 }
 
@@ -158,7 +209,7 @@ fun OnlineLobby(status: String?, room: String?, connected: Boolean, onBack: () -
                 Text("Join a room", color = K.ink, fontWeight = FontWeight.Bold)
                 BasicTextField(
                     code, { code = it.uppercase().filter { c -> c.isLetterOrDigit() }.take(6) },
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(K.bg3).border(1.dp, K.line, RoundedCornerShape(10.dp)).padding(14.dp),
+                    Modifier.fillMaxWidth().clip(K.shape).background(K.bg3).border(1.dp, K.line, K.shape).padding(14.dp),
                     textStyle = TextStyle(color = K.ink, fontSize = 22.sp, fontFamily = K.disp, letterSpacing = 4.sp), singleLine = true, cursorBrush = SolidColor(K.me),
                     decorationBox = { inner -> if (code.isEmpty()) Text("CODE", color = K.dim, fontSize = 22.sp, fontFamily = K.disp); inner() },
                 )
@@ -258,7 +309,7 @@ fun TextsAndImages(
 @Composable
 fun UpdateDialog(latest: Int, current: Int, onLater: () -> Unit, onInstall: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).clickable(onClick = onLater).padding(24.dp), contentAlignment = Alignment.Center) {
-        Column(Modifier.widthIn(max = 420.dp).clip(RoundedCornerShape(16.dp)).background(K.bg2).border(1.dp, K.line, RoundedCornerShape(16.dp)).clickable(enabled = false) {}.padding(20.dp),
+        Column(Modifier.widthIn(max = 420.dp).clip(K.panelShape).spectralPanel().border(1.dp, K.line, K.panelShape).clickable(enabled = false) {}.padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("New version available", color = K.me, fontFamily = K.disp, fontWeight = FontWeight.Bold, fontSize = 20.sp)
             Text("Build $latest is out (you have build $current). Download and install it now?", color = K.dim)

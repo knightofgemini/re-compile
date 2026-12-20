@@ -90,7 +90,7 @@ fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame:
 
     fun answer(a: Any?) { ui.sheet = null; g.answer(a) }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(K.bg).onGloballyPositioned { motion.root = it.boundsInWindow().topLeft }) {
+    BoxWithConstraints(Modifier.fillMaxSize().prismBackdrop(quiet = true).onGloballyPositioned { motion.root = it.boundsInWindow().topLeft }) {
         val landscape = maxWidth > maxHeight
         val tick = motion.tick // read so the screen follows motion steps
         if (landscape) {
@@ -101,7 +101,7 @@ fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame:
                     Board(g, ui, motion, src, Modifier.weight(1f), scans = Store.scans.isNotEmpty(), narrow = true) { answer(it) }
                     InfoBar(g, top = false, motion)
                 }
-                Column(Modifier.width(280.dp).fillMaxHeight().background(K.bg2)) {
+                Column(Modifier.width(280.dp).fillMaxHeight().spectralPanel(K.me, .06f)) {
                     Panel(g, ui, src) { answer(it) }
                     HandArea(g, ui, motion, horizontal = false, modifier = Modifier.weight(1f)) { answer(it) }
                 }
@@ -130,7 +130,7 @@ fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame:
 private fun Header(g: GameController, ui: UiState) {
     g.version // follow every game step
     val s = g.s
-    Row(Modifier.fillMaxWidth().background(K.bg2).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().spectralPanel(if (s.current == g.me) K.me else K.op, .13f).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Btn("☰", Modifier.width(48.dp)) { ui.sheet = "menu" }
         val title = if (s.winner != null) "Game over" else "Turn ${s.turn} · " + if (s.current == g.me) "Your turn" else "Opponent's turn"
         Text(title, Modifier.weight(1f), color = if (s.winner == null && s.current == g.me) K.me else if (s.winner == null) K.op else K.ink,
@@ -151,7 +151,7 @@ private fun InfoBar(g: GameController, top: Boolean, motion: Motion) {
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         val who = if (top) (if (g.isOnline) "Opponent" else "AI") else "You"
-        Text("$who · hand ${pl.hand.size}", color = K.dim, fontSize = 12.sp)
+        Text("$who · hand ${pl.hand.size}", color = if (top) K.op else K.me, fontSize = 12.sp)
         Text("deck ${pl.deck.size} · trash ${pl.trash.size}", color = K.dim, fontSize = 12.sp)
         if (top) Text("Control: $ctl", color = K.dim, fontSize = 12.sp)
         else Text(if (s.noCompile[g.me]) "No compile this turn" else if (s.noCompile[g.opp]) "Opponent can't compile next turn" else "", color = K.op, fontSize = 12.sp)
@@ -206,12 +206,14 @@ private fun StackColumn(
         return false
     }
     val flashColor = if (token?.second == false) K.zt else K.op
+    val laneTint = K.pc(s.players[p].protocols[l].name)
     BoxWithConstraints(
         modifier.fillMaxHeight()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(K.laneShape)
+            .spectralPanel(laneTint, .07f)
             .background(if (over) K.tgt.copy(alpha = 0.18f) else if (highlight) K.tgt.copy(alpha = 0.07f) else Color.Transparent)
             .drawBehind { if (flash.value > 0f) drawRect(flashColor.copy(alpha = 0.3f * flash.value)) }
-            .then(if (highlight) Modifier.border(2.dp, K.tgt, RoundedCornerShape(10.dp)) else Modifier)
+            .border(if (highlight) 2.dp else 1.dp, if (highlight) K.tgt else laneTint.copy(alpha = .23f), K.laneShape)
             .then(if (p == g.me) Modifier.onGloballyPositioned { motion.colRects[l] = it.boundsInWindow() } else Modifier)
             .clickable(enabled = highlight) { columnTap() }
             .padding(3.dp),
@@ -452,9 +454,9 @@ private fun Total(v: Int, color: Color, lead: Boolean, hot: Boolean) {
 private fun ProtoChip(name: String, compiled: Boolean, flash: Float) {
     val c = K.pc(name)
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-            .background(if (compiled) c.copy(alpha = 0.25f) else K.bg3)
-            .border(1.dp, if (flash > 0f) K.hot.copy(alpha = flash) else K.line, RoundedCornerShape(8.dp))
+        Modifier.fillMaxWidth().clip(K.shape)
+            .spectralPanel(c, if (compiled) .30f else .10f)
+            .border(1.dp, if (flash > 0f) K.hot.copy(alpha = flash) else c.copy(alpha = if (compiled) .9f else .42f), K.shape)
             .drawBehind { drawRect(c, size = Size(4.dp.toPx(), size.height)); if (flash > 0f) drawRect(K.hot.copy(alpha = 0.35f * flash)) }
             .padding(start = 9.dp, end = 6.dp, top = 3.dp, bottom = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -470,7 +472,7 @@ private fun Panel(g: GameController, ui: UiState, src: io.github.knightofgemini.
     g.version // follow every game step
     val s = g.s
     val req = g.pending
-    Column(Modifier.fillMaxWidth().background(K.bg2).padding(horizontal = 10.dp, vertical = 6.dp).defaultMinSize(minHeight = 60.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().spectralPanel(K.violet, .07f).padding(horizontal = 10.dp, vertical = 6.dp).defaultMinSize(minHeight = 60.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             src?.let { SourceChip(g, it) }
             val text = when {
@@ -524,7 +526,7 @@ private fun HandArea(g: GameController, ui: UiState, motion: Motion, horizontal:
     g.version // follow every game step
     val hand = g.s.players[g.me].hand
     val scroll = rememberScrollState()
-    Box(modifier.fillMaxWidth().background(K.bg2)) {
+    Box(modifier.fillMaxWidth().spectralPanel(K.me, .06f)) {
         if (hand.isEmpty()) Text("No cards in hand", Modifier.padding(12.dp), color = K.dim)
         if (horizontal) {
             Row(Modifier.fillMaxSize().horizontalScroll(scroll).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
@@ -825,7 +827,7 @@ private fun Sheets(g: GameController, ui: UiState, onMenu: () -> Unit, onNewGame
     val dismissable = which != "choice"
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).clickable(enabled = true) { if (dismissable) ui.sheet = null }, contentAlignment = Alignment.BottomCenter) {
         Column(
-            Modifier.fillMaxWidth().widthIn(max = 560.dp).heightIn(max = 560.dp).clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).background(K.bg2)
+            Modifier.fillMaxWidth().widthIn(max = 560.dp).heightIn(max = 560.dp).clip(K.panelShape).spectralPanel(K.violet, .12f)
                 .pointerInput(Unit) { detectTapGestures { } }.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
