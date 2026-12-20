@@ -47,7 +47,7 @@ fun Section(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-fun Menu(hasGame: Boolean, onResume: () -> Unit, onAi: () -> Unit, onOnline: () -> Unit, onTexts: () -> Unit, onRules: () -> Unit) {
+fun Menu(hasGame: Boolean, onResume: () -> Unit, onAi: () -> Unit, onOnline: () -> Unit, onTexts: () -> Unit, onRules: () -> Unit, updateStatus: String?, onCheckUpdates: () -> Unit) {
     Column(
         Modifier.fillMaxSize().background(K.bg).systemBarsPadding().verticalScroll(rememberScrollState()).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
@@ -69,7 +69,9 @@ fun Menu(hasGame: Boolean, onResume: () -> Unit, onAi: () -> Unit, onOnline: () 
             (if (Store.hasScans) "Card scans in use. " else "") + (if (Store.originals != null) "Original card texts loaded." else "Using built-in placeholder texts."),
             color = K.dim, fontSize = 13.sp, textAlign = TextAlign.Center,
         )
-        if (BuildConfig.APP_BUILD > 0) Text("Build ${BuildConfig.APP_BUILD}", color = K.dim, fontSize = 12.sp)
+        Text(if (BuildConfig.APP_BUILD > 0) "Build ${BuildConfig.APP_BUILD}" else "Test build", color = K.dim, fontSize = 12.sp)
+        Btn("Check for updates", w, onClick = onCheckUpdates)
+        updateStatus?.let { Text(it, color = K.dim, fontSize = 12.sp, textAlign = TextAlign.Center) }
     }
 }
 
