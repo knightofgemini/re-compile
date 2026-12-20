@@ -248,7 +248,9 @@ private fun Board(g: GameController, ui: UiState, motion: Motion, src: io.github
     BoxWithConstraints(modifier) {
     // the cards take all the room the screen gives: as wide as a lane allows, and as tall as one side allows
     // with the longest stack on the table still fully visible (covered cards show their upper part)
-    val sideH = (maxHeight - (if (big) 82.dp else 64.dp)) / 2 - 8.dp
+    // the protocol cards in the middle keep their proportions: about a quarter of a lane's width tall
+    val chipH = if (scans) (maxWidth - 24.dp) / 3 / 4.1f else if (big) 52.dp else 36.dp
+    val sideH = (maxHeight - chipH * 2 - 30.dp) / 2 - 8.dp
     val longest = maxOf(1, (0..1).maxOf { q -> (0..2).maxOf { s.players[q].lines[it].size } })
     val fitW = if (Store.cardStyle == "full") {
         val peek = if (longest > 7) 0.215f else 0.455f
@@ -639,14 +641,13 @@ private fun ProtoChip(name: String, compiled: Boolean, flash: Float, g: GameCont
             return
         }
         Box(
-            Modifier.fillMaxWidth().height(if (big) 52.dp else 36.dp).graphicsLayer { rotationX = rot.value; cameraDistance = 12f * density }
-                .clip(RoundedCornerShape(8.dp)).background(Color.Black)
-                .border(if (flash > 0f) 2.dp else 1.dp, if (flash > 0f) K.hot.copy(alpha = flash) else if (shown) c else K.line, RoundedCornerShape(8.dp))
+            Modifier.fillMaxWidth().graphicsLayer { rotationX = rot.value; cameraDistance = 12f * density }
+                .clip(RoundedCornerShape(8.dp))
+                .border(if (flash > 0f) 2.dp else 1.dp, if (flash > 0f) K.hot.copy(alpha = flash) else K.line, RoundedCornerShape(8.dp)),
         ) {
-            Image(img, name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
-                alignment = androidx.compose.ui.BiasAlignment(0f, if (shown && side != null) 0.74f else -0.1f))
-            if (flash > 0f) Box(Modifier.fillMaxSize().background(K.hot.copy(alpha = 0.35f * flash)))
-            if (shown && side == null) Text("✓", Modifier.align(Alignment.CenterEnd).padding(end = 6.dp), color = c, fontSize = 14.sp)
+            // the middle of the protocol card: its name and LOADING, whole
+            Crop(face, null, 0.375f, 0.725f, ratio = face.height.toFloat() / face.width)
+            if (flash > 0f) Box(Modifier.matchParentSize().background(K.hot.copy(alpha = 0.35f * flash)))
         }
         return
     }
