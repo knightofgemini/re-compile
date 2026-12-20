@@ -296,6 +296,7 @@ fun Bar(progress: Float?) {
 fun TextsAndImages(
     onBack: () -> Unit, imgMsg: Pair<String, Boolean>?, txtMsg: Pair<String, Boolean>?, progress: Float?,
     onImgDownload: () -> Unit, onImgDownloadAll: () -> Unit, onImgFile: () -> Unit, onImgClear: () -> Unit, onTxtDownload: () -> Unit, onTxtFile: () -> Unit, onTxtClear: () -> Unit,
+    codexMsg: Pair<String, Boolean>? = null, onCodexFile: () -> Unit = {}, onCodexClear: () -> Unit = {},
 ) {
     Page("Card texts & images", onBack) {
         Text("Card images", color = K.me, fontFamily = K.disp, fontWeight = FontWeight.Bold, fontSize = 18.sp)
@@ -339,6 +340,16 @@ fun TextsAndImages(
         }
         Btn("Remove imported texts", Modifier.fillMaxWidth(), onClick = onTxtClear)
         txtMsg?.let { Text(it.first, color = if (it.second) K.me else K.op) }
+        Text("Official errata", color = K.me, fontFamily = K.disp, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Section {
+            val n = Store.officialErrata?.size ?: 0
+            Text(if (n > 0) "Official errata in use for $n cards (Compile Codex${Store.codexRevision?.let { ", revision $it" } ?: ""})."
+                else "Errata are shown in the app's own words. Load the Compile Codex to use the official text.", color = if (n > 0) K.me else K.dim)
+            Text("Choose the Compile Codex PDF: the app reads the errata from it and shows them on the cards and in the texts.", color = K.dim)
+            Btn("Choose Codex PDF", Modifier.fillMaxWidth(), primary = n == 0, onClick = onCodexFile)
+            if (n > 0) Btn("Remove official errata", Modifier.fillMaxWidth(), onClick = onCodexClear)
+        }
+        codexMsg?.let { Text(it.first, color = if (it.second) K.me else K.op) }
     }
 }
 

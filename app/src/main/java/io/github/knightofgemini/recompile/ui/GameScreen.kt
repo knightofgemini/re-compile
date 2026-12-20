@@ -343,7 +343,7 @@ private typealias Dp = androidx.compose.ui.unit.Dp
 // (or an empty plate when the command no longer exists). `full` is the height of the whole card.
 @Composable
 fun ErrataPlates(id: String, width: Dp, full: Dp, onlyTop: Boolean = false) {
-    val e = io.github.knightofgemini.recompile.data.Errata.zones[id] ?: return
+    val e = io.github.knightofgemini.recompile.data.Errata.forCard(id) ?: return
     val spec = mapOf("top" to (0.225f to 0.222f), "middle" to (0.47f to 0.232f), "bottom" to (0.725f to 0.262f))
     for ((z, txt) in e) {
         if (onlyTop && z != "top") continue

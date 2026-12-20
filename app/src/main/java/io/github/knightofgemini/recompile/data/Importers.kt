@@ -61,6 +61,23 @@ object Importers {
 
     suspend fun downloadTexts(): Map<String, CardText> = withContext(Dispatchers.IO) { parseTexts(String(httpBytes(TEXTS_URL))) }
 
+    // ---------- Compile Codex (official errata) ----------
+    suspend fun readCodex(ctx: android.content.Context, bytes: ByteArray): CodexReader.Result = withContext(Dispatchers.IO) {
+        com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(ctx.applicationContext)
+        // page by page, dropping the page number at the bottom of each page
+        val text = com.tom_roush.pdfbox.pdmodel.PDDocument.load(bytes).use { doc ->
+            val st = com.tom_roush.pdfbox.text.PDFTextStripper()
+            (1..doc.numberOfPages).joinToString("\n") { n ->
+                st.startPage = n; st.endPage = n
+                st.getText(doc).trim().replace(Regex("\\s*\\d{1,3}$"), "")
+            }
+        }
+        val protocols = JSONObject(ctx.assets.open("scans.json").use { String(it.readBytes()) }).getJSONArray("protocols").let { a -> (0 until a.length()).map { a.getString(it) } }
+        val r = CodexReader.parse(text, protocols)
+        if (r.errata.isEmpty()) throw IllegalArgumentException("No errata found: is this the Compile Codex?")
+        r
+    }
+
     // ---------- card scans ----------
     // Addresses of every image of the Tabletop Simulator mod (assets/scans.json): command cards of all sets,
     // both sides of every protocol card, the card back and the Control component. Only addresses are in the app.

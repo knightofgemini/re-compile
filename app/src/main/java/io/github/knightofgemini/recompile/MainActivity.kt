@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
     private var dismissed = 0
     private var imgMsg by mutableStateOf<Pair<String, Boolean>?>(null)
     private var txtMsg by mutableStateOf<Pair<String, Boolean>?>(null)
+    private var codexMsg by mutableStateOf<Pair<String, Boolean>?>(null)
     private var progress by mutableStateOf<Float?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -100,6 +101,7 @@ class MainActivity : ComponentActivity() {
         }
         val pickTts = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { importTts(it) } }
         val pickTexts = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { importTextsFile(it) } }
+        val pickCodex = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { importCodex(it) } }
         BackHandler(enabled = screen != "menu") { leaveScreen() }
         Box(Modifier.fillMaxSize()) {
             when (screen) {
@@ -127,6 +129,9 @@ class MainActivity : ComponentActivity() {
                     onTxtDownload = { downloadTexts() },
                     onTxtFile = { pickTexts.launch(arrayOf("*/*")) },
                     onTxtClear = { Store.saveTexts(null); txtMsg = Pair("Imported texts removed.", true) },
+                    codexMsg = codexMsg,
+                    onCodexFile = { pickCodex.launch(arrayOf("application/pdf", "*/*")) },
+                    onCodexClear = { Store.saveErrata(null, null); codexMsg = Pair("Official errata removed.", true) },
                 )
                 "rules" -> Rules { screen = "menu" }
                 "game" -> game?.let { g -> GameScreen(g, motion, onMenu = { screen = "menu" }, onNewGame = { newGameAfter(g) }) }
@@ -290,6 +295,18 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             txtMsg = try { Store.saveTexts(Importers.downloadTexts()); Pair("Done: original texts imported.", true) }
             catch (e: Exception) { Pair("Download failed: " + (e.message ?: e.toString()), false) }
+        }
+    }
+
+    private fun importCodex(uri: Uri) {
+        codexMsg = Pair("Reading the Codex…", true)
+        lifecycleScope.launch {
+            codexMsg = try {
+                val bytes = withContext(Dispatchers.IO) { contentResolver.openInputStream(uri)!!.use { it.readBytes() } }
+                val r = Importers.readCodex(this@MainActivity, bytes)
+                Store.saveErrata(r.revision, r.errata)
+                Pair("Done: official errata for ${r.errata.size} cards" + (r.revision?.let { " (revision $it)" } ?: "") + ".", true)
+            } catch (e: Exception) { Pair("Couldn't read the Codex: " + (e.message ?: e.toString()), false) }
         }
     }
 

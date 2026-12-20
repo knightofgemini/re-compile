@@ -26,6 +26,8 @@ object Store {
     var orientation by mutableStateOf("auto") // auto | portrait | landscape
     var firstPref by mutableStateOf("r")      // 0 me | 1 opponent | r random
     var originals by mutableStateOf<Map<String, CardText>?>(null)
+    var officialErrata by mutableStateOf<Map<String, Map<String, String>>?>(null)
+    var codexRevision by mutableStateOf<String?>(null)
     var scanVersion by mutableIntStateOf(0)
 
     fun init(c: Context) {
@@ -35,6 +37,7 @@ object Store {
         orientation = prefs.getString("orientation", "auto") ?: "auto"
         firstPref = prefs.getString("first", "r") ?: "r"
         loadTexts()
+        loadErrata()
         loadScans()
     }
 
@@ -42,6 +45,27 @@ object Store {
     fun saveControl(v: Boolean) { control = v; prefs.edit().putBoolean("control", v).apply() }
     fun saveOrientation(v: String) { orientation = v; prefs.edit().putString("orientation", v).apply() }
     fun saveFirst(v: String) { firstPref = v; prefs.edit().putString("first", v).apply() }
+
+    // ---------- official errata (from the Compile Codex PDF) ----------
+    private val errataFile get() = File(ctx.filesDir, "errata.json")
+    private fun loadErrata() {
+        try {
+            if (!errataFile.exists()) return
+            val j = JSONObject(errataFile.readText())
+            codexRevision = j.optString("revision").ifEmpty { null }
+            val e = j.getJSONObject("errata")
+            val m = HashMap<String, Map<String, String>>()
+            for (k in e.keys()) { val o = e.getJSONObject(k); m[k] = o.keys().asSequence().associateWith { o.getString(it) } }
+            officialErrata = m
+        } catch (_: Exception) {}
+    }
+    fun saveErrata(revision: String?, m: Map<String, Map<String, String>>?) {
+        if (m == null) { errataFile.delete(); officialErrata = null; codexRevision = null; return }
+        val e = JSONObject()
+        for ((k, v) in m) e.put(k, JSONObject(v))
+        errataFile.writeText(JSONObject().put("revision", revision ?: "").put("errata", e).toString())
+        officialErrata = m; codexRevision = revision
+    }
 
     // ---------- texts ----------
     private val textsFile get() = File(ctx.filesDir, "texts.json")
