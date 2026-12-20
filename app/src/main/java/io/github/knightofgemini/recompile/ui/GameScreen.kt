@@ -635,7 +635,7 @@ private fun ProtoChip(name: String, compiled: Boolean, flash: Float, g: GameCont
                     .border(if (flash > 0f) 2.dp else 1.dp, if (flash > 0f) K.hot.copy(alpha = flash) else c, RoundedCornerShape(8.dp)),
             ) {
                 // the band with the protocol name and COMPILED, whole (the side is stored turned sideways)
-                Crop(side, null, 0.765f, 0.96f, ratio = side.height.toFloat() / side.width)
+                Crop(side, null, 0.65f, 1f, ratio = side.height.toFloat() / side.width) // same height as the LOADING side
                 if (flash > 0f) Box(Modifier.matchParentSize().background(K.hot.copy(alpha = 0.35f * flash)))
             }
             return
@@ -1154,7 +1154,7 @@ private fun Sheets(g: GameController, ui: UiState, onMenu: () -> Unit, onNewGame
 
 // ---------- compact cards: pieces of the real card, laid out for small screens ----------
 // Regions of a card scan (fractions of its height): header (name, value, icon) and the three command boxes.
-private val RH = 0f to 0.175f
+private val RH = 0f to 0.205f
 private val RZ = mapOf("top" to (0.205f to 0.455f), "middle" to (0.455f to 0.715f), "bottom" to (0.715f to 0.97f))
 
 private fun texts(id: String) = Store.textOf(id).let { listOf("top" to it.top, "middle" to it.middle, "bottom" to it.bottom) }
@@ -1164,7 +1164,7 @@ private fun shownZones(id: String, covered: Boolean) = texts(id).filter { it.sec
 
 // Height of a compact card in card widths (used to size the board so the tallest stack fits).
 fun compactRatio(c: C, covered: Boolean, style: String): Float {
-    val head = 1050f / 750f * 0.175f
+    val head = 1050f / 750f * 0.205f
     val box = 1050f / 750f * 0.25f
     if (!c.up) return if (style == "tile" && !covered) 1f else head
     val z = shownZones(c.id, covered).size
@@ -1271,8 +1271,8 @@ private fun CompactBack(g: GameController, p: Int, l: Int, c: C, covered: Boolea
     g.version
     val v = g.s.cardValue(p, l, c)
     val tile = style == "tile" && !covered
-    val y0 = if (tile) 0.15f else 0.70f
-    val y1 = if (tile) 0.15f + 744f / 1039f else 0.70f + 0.175f
+    val y0 = if (tile) 0.15f else 0.68f
+    val y1 = if (tile) 0.15f + 744f / 1039f else 0.68f + 0.205f
     Crop(back, null, y0, y1, ratio = 1039f / 744f) {
         Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.55f)))
         Badge(if (v != 2) "= $v" else "2", if (v != 2) K.hot else K.dim, Modifier.align(Alignment.CenterStart).padding(4.dp))
