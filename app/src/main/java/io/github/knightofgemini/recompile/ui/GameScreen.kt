@@ -164,7 +164,6 @@ private fun Header(g: GameController, ui: UiState) {
     }
 }
 
-@Composable
 // Small drawn icons with a number: cards in hand (a fan), deck (a pile), trash (a bin)
 @Composable
 private fun Counter(kind: String, n: Int, color: Color) {
@@ -212,6 +211,7 @@ private fun LogLine(g: GameController, onOpen: () -> Unit) {
     }
 }
 
+@Composable
 private fun InfoBar(g: GameController, top: Boolean, motion: Motion) {
     g.version // follow every game step
     val s = g.s
