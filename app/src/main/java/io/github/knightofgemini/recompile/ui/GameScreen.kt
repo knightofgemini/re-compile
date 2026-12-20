@@ -626,6 +626,18 @@ private fun ProtoChip(name: String, compiled: Boolean, flash: Float, g: GameCont
             }
         }
         val img = if (shown && side != null) side else face
+        if (shown && side != null) {
+            Box(
+                Modifier.fillMaxWidth().graphicsLayer { rotationX = rot.value; cameraDistance = 12f * density }
+                    .clip(RoundedCornerShape(8.dp))
+                    .border(if (flash > 0f) 2.dp else 1.dp, if (flash > 0f) K.hot.copy(alpha = flash) else c, RoundedCornerShape(8.dp)),
+            ) {
+                // the band with the protocol name and COMPILED, whole (the side is stored turned sideways)
+                Crop(side, null, 0.765f, 0.96f, ratio = side.height.toFloat() / side.width)
+                if (flash > 0f) Box(Modifier.matchParentSize().background(K.hot.copy(alpha = 0.35f * flash)))
+            }
+            return
+        }
         Box(
             Modifier.fillMaxWidth().height(if (big) 52.dp else 36.dp).graphicsLayer { rotationX = rot.value; cameraDistance = 12f * density }
                 .clip(RoundedCornerShape(8.dp)).background(Color.Black)
@@ -1258,9 +1270,10 @@ private fun CompactBack(g: GameController, p: Int, l: Int, c: C, covered: Boolea
     g.version
     val v = g.s.cardValue(p, l, c)
     val tile = style == "tile" && !covered
-    val y0 = if (tile) 0.15f else 0.41f
-    val y1 = if (tile) 0.15f + 744f / 1039f else 0.41f + 0.175f
+    val y0 = if (tile) 0.15f else 0.70f
+    val y1 = if (tile) 0.15f + 744f / 1039f else 0.70f + 0.175f
     Crop(back, null, y0, y1, ratio = 1039f / 744f) {
+        Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.55f)))
         Badge(if (v != 2) "= $v" else "2", if (v != 2) K.hot else K.dim, Modifier.align(Alignment.CenterStart).padding(4.dp))
         if (p == g.me) Text("↓ " + Cards.name(c.id), Modifier.align(Alignment.CenterEnd).padding(3.dp)
             .clip(RoundedCornerShape(4.dp)).background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 4.dp, vertical = 1.dp), color = K.ink, fontSize = 9.sp, maxLines = 1)
