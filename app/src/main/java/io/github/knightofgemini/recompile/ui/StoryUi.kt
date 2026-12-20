@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -95,7 +96,8 @@ private fun StoryLoop(story: Story) {
             story.queue.removeAt(0)
             story.shown = b
             val base = when (Store.fxSpeed) { "slow" -> 2300L; "fast" -> 1200L; else -> 1700L }
-            delay(if (story.queue.size >= 2) base / 2 else base)
+            val opp = if (b.p != story.me) 1.4f else 1f
+            delay(((if (story.queue.size >= 2) base * 0.6f else base.toFloat()) * opp).toLong())
         }
     }
 }
@@ -123,7 +125,7 @@ private fun Banner(story: Story, b: Beat, onTap: () -> Unit) {
     val col = ownerColor(story, b.p)
     val text = story.text(b)
     val bar = remember(b.key) { Animatable(1f) }
-    LaunchedEffect(b.key) { bar.animateTo(0f, tween(if (Store.fxSpeed == "slow") 2300 else if (Store.fxSpeed == "fast") 1200 else 1700, easing = LinearEasing)) }
+    LaunchedEffect(b.key) { bar.animateTo(0f, tween(((if (Store.fxSpeed == "slow") 2300 else if (Store.fxSpeed == "fast") 1200 else 1700) * (if (b.p != story.me) 1.4f else 1f)).toInt(), easing = LinearEasing)) }
     Box(
         Modifier.fillMaxWidth().heightIn(min = 54.dp).height(IntrinsicSize.Min).clip(K.panelShape).background(K.bg2.copy(alpha = .96f))
             .border(1.dp, col, K.panelShape).clickable(onClick = onTap),
@@ -299,7 +301,7 @@ fun RecapStrip(motion: Motion) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("LAST TURN", color = K.violet, fontFamily = K.disp, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
-            Text("${story.oppName} · ${story.recap.size} step${if (story.recap.size == 1) "" else "s"}", Modifier.weight(1f), color = K.dim, fontSize = 12.sp, maxLines = 1)
+            Text("${story.oppName}'s turn · ${story.recap.size} step${if (story.recap.size == 1) "" else "s"}", Modifier.weight(1f), color = K.dim, fontSize = 12.sp, maxLines = 1)
             Btn("▶ Replay", Modifier.height(36.dp)) { story.replay() }
             Btn("✕", Modifier.size(44.dp, 36.dp)) { story.showRecap = false }
         }
@@ -307,12 +309,18 @@ fun RecapStrip(motion: Motion) {
         Row(Modifier.fillMaxWidth().horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             story.recap.forEachIndexed { i, r ->
                 val col = if (r.up && r.card.isNotEmpty()) K.pc(protoOf(r.card)) else K.line
-                Column(Modifier.width(108.dp).clip(K.shape).background(K.bg3).border(1.dp, K.line, K.shape)) {
+                Column(Modifier.width(176.dp).height(132.dp).clip(K.shape).background(K.bg3).border(1.dp, K.line, K.shape)) {
                     Box(Modifier.fillMaxWidth().height(5.dp).background(col))
-                    Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Text("${i + 1} · ${r.title}", color = if (r.p == story.me) K.me else K.op, fontFamily = K.disp, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (r.card.isNotEmpty()) Text(if (r.up) Cards.name(r.card).uppercase() else "face-down", color = K.ink, fontFamily = K.disp, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
-                        if (r.sub.isNotEmpty()) Text(r.sub, color = K.dim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 7.dp, vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text("${i + 1}", color = if (r.p == story.me) K.me else K.op, fontFamily = K.disp, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            Text(r.title.replaceFirstChar { it.uppercase() }, Modifier.weight(1f, fill = false), color = K.ink, fontFamily = K.disp, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (r.zone.isNotEmpty()) ZoneTag(r.zone)
+                        }
+                        val lines = if (r.zone.isNotEmpty() && r.details.isEmpty()) listOf("no visible result") else r.details
+                        lines.forEach { d ->
+                            Text("• " + d.replaceFirstChar { it.uppercase() }, color = if (r.zone.isNotEmpty() && r.details.isEmpty()) K.dim else K.ink, fontSize = 12.sp, lineHeight = 15.sp)
+                        }
                     }
                 }
             }

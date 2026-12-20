@@ -57,7 +57,9 @@ class GameController(val s: S, val me: Int, private val online: Online?, private
 
     // a short pause each time a card's text starts, so chains can be followed on screen
     private suspend fun pace() {
-        val ms = io.github.knightofgemini.recompile.data.Store.fxPauseMs()
+        val st = io.github.knightofgemini.recompile.data.Store
+        val oppActs = s.src.lastOrNull()?.let { s.find(it.uid)?.p }?.let { it != me } ?: (s.current != me)
+        val ms = if (oppActs) st.oppPauseMs() else st.fxPauseMs()
         if (ms <= 0L) return
         version++
         delay(ms)
@@ -88,7 +90,7 @@ class GameController(val s: S, val me: Int, private val online: Online?, private
         }
         if (online == null) {
             aiReq = req
-            delay(if (req is Req.PlayReq) 900 else 650)
+            delay(io.github.knightofgemini.recompile.data.Store.oppThinkMs(req is Req.PlayReq))
             val a = withContext(Dispatchers.Default) { Ai.choose(s, req) }
             aiReq = null
             return a

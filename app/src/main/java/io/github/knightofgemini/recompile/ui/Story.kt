@@ -19,8 +19,10 @@ class Beat(
 // One step of the chain on screen: the card whose text is resolving, numbered in order.
 class ChainStep(val n: Int, val uid: Int, val card: String, val zone: String, val p: Int, val byCard: String)
 
-// One line of the opponent's turn summary.
-class RecapItem(val title: String, val card: String, val up: Boolean, val sub: String, val p: Int)
+// One entry of the opponent's turn summary: a move, or a card's text with what it actually did.
+class RecapItem(val title: String, val card: String, val up: Boolean, val p: Int, val zone: String = "") {
+    val details = ArrayList<String>()
+}
 
 // Follows the game's events and keeps what the screen needs to tell the story of a turn:
 // the popup queue, the current chain (with step numbers on cards and arrows to targets)
@@ -42,6 +44,7 @@ class Story {
     val recap = mutableStateListOf<RecapItem>()
     var showRecap by mutableStateOf(false)
     private val building = ArrayList<RecapItem>()
+    private val bySource = HashMap<Int, RecapItem>() // card whose text is resolving -> its entry
     private val buildingBeats = ArrayList<Beat>()
     private var recapBeats: List<Beat> = emptyList()
 
@@ -77,10 +80,22 @@ class Story {
         while (queue.size > 8) queue.removeAt(0)
     }
 
-    private fun note(title: String, card: String, up: Boolean, sub: String, p: Int) {
+    // Adds an entry, or a line under the entry of the card whose text did it.
+    private fun note(e: Ev, line: String, title: String = "", card: String = "", up: Boolean = false) {
         if (turnOwner == me || turnOwner < 0) return
-        building.add(RecapItem(title, card, up, sub, p))
+        val parent = if (e.by >= 0) bySource[e.by] else null
+        if (parent != null) { parent.details.add(line); return }
+        val it = RecapItem(title.ifEmpty { line }, card, up, e.p)
+        if (title.isNotEmpty()) it.details.add(line)
+        building.add(it)
     }
+
+    // "your WATER 4", "a face-down card of yours", "AI's FIRE 1", "their face-down card"
+    private fun cardOf(p: Int, card: String, up: Boolean) =
+        if (up && card.isNotEmpty()) (if (p == me) "your " else "$oppName's ") + Cards.name(card).uppercase()
+        else if (p == me) "a face-down card of yours" else "a face-down card of $oppName"
+    private fun lineOf(p: Int, l: Int) = (if (p == me) "your line " else "line ") + (l + 1)
+    private fun cards(n: Int) = "$n card" + (if (n == 1) "" else "s")
 
     private fun handle(e: Ev, s: S) {
         when (e.t) {
@@ -94,7 +109,7 @@ class Story {
                         showRecap = Store.turnRecap
                     }
                 } else showRecap = false
-                building.clear(); buildingBeats.clear()
+                building.clear(); buildingBeats.clear(); bySource.clear()
             }
             "play" -> {
                 if (e.nest == 0) { newChain(); mainPlay = e.uid; if (e.p == me) showRecap = false }
@@ -102,7 +117,8 @@ class Story {
                 val b = Beat(++key, "play", e.uid, e.card, e.up, e.p, e.l, "", 0, byCardOf(s, e.by))
                 if (e.p != me || e.nest > 0) push(b)
                 if (turnOwner != me) buildingBeats.add(b)
-                note(if (e.nest > 0) "Played (effect)" else "Played", e.card, e.up, "${if (e.p == me) "your " else ""}line ${e.l + 1}", e.p)
+                val what = if (e.up) Cards.name(e.card).uppercase() + " face-up" else "a card face-down"
+                note(e, "${who(e.p)} played $what in ${lineOf(e.p, e.l)}", if (e.nest > 0) "" else "Played", e.card, e.up)
             }
             "activate" -> {
                 if (e.nest <= 1 && e.uid != mainPlay) newChain()
@@ -115,22 +131,32 @@ class Story {
                 arrowToken++
                 val b = Beat(++key, "activate", e.uid, e.card, true, e.p, e.l, e.zone, n, byCard)
                 push(b)
-                if (turnOwner != me) buildingBeats.add(b)
-                note("${K.zoneLabel(e.zone)} effect", e.card, true, if (e.p == me) "your card" else "", e.p)
+                if (turnOwner != me) {
+                    buildingBeats.add(b)
+                    // the parent's entry says what it set off; the card gets its own entry for what it does
+                    if (e.by >= 0) bySource[e.by]?.details?.add("set off ${cardOf(e.p, e.card, true)} (${K.zoneLabel(e.zone)})")
+                    val it = RecapItem(Cards.name(e.card).uppercase(), e.card, true, e.p, e.zone)
+                    building.add(it)
+                    bySource[e.uid] = it
+                }
             }
             "flip" -> {
                 if (e.by >= 0) addArrow(e.by, e.uid)
-                note(if (e.up) "Flipped up" else "Flipped down", e.card, e.up, if (e.p == me) "your line ${e.l + 1}" else "line ${e.l + 1}", e.p)
+                val before = cardOf(e.p, e.card, !e.up) // the face it showed before the flip
+                note(e, if (e.up) "flipped ${if (e.p == me) "your" else "$oppName's"} face-down card in ${lineOf(e.p, e.l)}: it is ${Cards.name(e.card).uppercase()}"
+                        else "flipped $before face-down (${lineOf(e.p, e.l)})", "Flipped", e.card, e.up)
             }
             "shift" -> {
                 if (e.by >= 0) addArrow(e.by, e.uid)
-                note("Shifted", e.card, e.up, "to ${if (e.p == me) "your " else ""}line ${e.l + 1}", e.p)
+                note(e, "shifted ${cardOf(e.p, e.card, e.up)} to ${lineOf(e.p, e.l)}", "Shifted", e.card, e.up)
             }
-            "return" -> note("Returned", e.card, e.up, if (e.uid < 0) "${e.n} card(s), line ${e.l + 1}" else "to ${whose(e.p).lowercase()} hand", e.p)
-            "delete" -> note("Deleted", e.card, e.up, if (e.uid < 0) "${e.n} card(s), line ${e.l + 1}" else if (e.p == me) "your line ${e.l + 1}" else "line ${e.l + 1}", e.p)
-            "draw" -> note(if (e.p == me) "You drew" else "Drew", "", false, "${e.n} card${if (e.n == 1) "" else "s"}", e.p)
-            "discard" -> note(if (e.p == me) "You discarded" else "Discarded", "", false, "${e.n} card${if (e.n == 1) "" else "s"}", e.p)
-            "compile" -> note("Compiled", "", false, s.players[e.p].protocols.getOrNull(e.l)?.name?.uppercase() ?: "", e.p)
+            "return" -> note(e, if (e.uid < 0) "returned ${cards(e.n)} from line ${e.l + 1} to their owners' hands"
+                else "returned ${cardOf(e.p, e.card, e.up)} to ${if (e.p == me) "your" else "$oppName's"} hand", "Returned", e.card, e.up)
+            "delete" -> note(e, if (e.uid < 0) "deleted ${cards(e.n)} in line ${e.l + 1}"
+                else "deleted ${cardOf(e.p, e.card, e.up)} (${lineOf(e.p, e.l)})", "Deleted", e.card, e.up)
+            "draw" -> note(e, "${who(e.p)} drew ${cards(e.n)}")
+            "discard" -> note(e, "${who(e.p)} discarded ${cards(e.n)}")
+            "compile" -> note(e, "${who(e.p)} compiled ${s.players[e.p].protocols.getOrNull(e.l)?.name?.uppercase() ?: ""}")
         }
     }
 

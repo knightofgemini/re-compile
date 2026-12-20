@@ -60,6 +60,8 @@ class Motion {
     var screenScope: CoroutineScope? = null
     val story = Story()
     var boardRect by mutableStateOf(Rect.Zero)
+    // the opponent's moves play slower: 1 = normal, bigger = slower
+    var slow = 1f
 
     fun rectOf(uid: Int): Rect? = board[uid]?.rect
 
@@ -72,6 +74,7 @@ class Motion {
         version = v
         story.me = me
         story.feed(s)
+        slow = if (s.current != me && s.winner == null) 1.7f else 1f
         moves.clear()
         prevBoard = HashMap(board); prevHand = HashMap(hand)
         dragFrom?.let { prevHand[it.first] = it.second }
@@ -90,7 +93,7 @@ class Motion {
             val kind = if (uid in oppHand) "fly" else "shatter"
             val g = Ghost(ghostKey++, snap, kind, if (kind == "fly") opRect else null, (d++ % 6) * 45)
             ghosts.add(g)
-            scope.launch { delay(900L + g.delay); ghosts.remove(g) }
+            scope.launch { delay((900L * slow).toLong() + g.delay); ghosts.remove(g) }
         }
         for (uid in curBoard.keys) if (!prevBoard.containsKey(uid) && !prevHand.containsKey(uid) && curBoard[uid]!!.p != me) newOpp.add(uid)
         for (uid in myHand) if (!prevHand.containsKey(uid) && !prevBoard.containsKey(uid) && prevHand.isNotEmpty()) drawn.add(uid)
@@ -143,7 +146,7 @@ class Motion {
         (screenScope ?: scope).launch {
             try {
                 delay(delayMs.toLong())
-                m.t.animateTo(0f, tween(440, easing = EASE))
+                m.t.animateTo(0f, tween((440 * slow).toInt(), easing = EASE))
             } finally {
                 if (moves[uid] === m) moves.remove(uid)
             }

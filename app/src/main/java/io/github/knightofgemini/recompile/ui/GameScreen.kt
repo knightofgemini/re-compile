@@ -387,15 +387,15 @@ private fun BoardCard(
     LaunchedEffect(flipToken) {
         if (flipToken != null && flipToken != seenFlip) {
             seenFlip = flipToken
-            rot.snapTo(0f); rot.animateTo(90f, tween(210))
+            rot.snapTo(0f); rot.animateTo(90f, tween((210 * motion.slow).toInt()))
             shownUp = c.up
-            rot.snapTo(-90f); rot.animateTo(0f, tween(210))
+            rot.snapTo(-90f); rot.animateTo(0f, tween((210 * motion.slow).toInt()))
         }
     }
     if (flipToken == seenFlip && !rot.isRunning && shownUp != c.up) shownUp = c.up
     val glow = remember(c.uid) { Animatable(0f) }
     val gt = motion.glowTokens[c.uid]
-    LaunchedEffect(gt) { if (gt != null) { glow.snapTo(1f); glow.animateTo(0f, tween(900)) } }
+    LaunchedEffect(gt) { if (gt != null) { glow.snapTo(1f); glow.animateTo(0f, tween((900 * motion.slow).toInt())) } }
     val zoneGlow = gt?.second
     val scan = if (shownUp) Store.scan(c.id) else null
     val back = if (!shownUp) Store.scan("back") else null
@@ -917,7 +917,7 @@ private fun FxLayer(motion: Motion, me: Int) {
     Box(Modifier.fillMaxSize()) {
         for (gh in motion.ghosts) key(gh.key) {
             val t = remember { Animatable(0f) }
-            LaunchedEffect(Unit) { delay(gh.delay.toLong()); t.animateTo(1f, tween(if (gh.kind == "fly") 500 else 680)) }
+            LaunchedEffect(Unit) { delay(gh.delay.toLong()); t.animateTo(1f, tween(((if (gh.kind == "fly") 500 else 680) * motion.slow).toInt())) }
             val r = gh.snap.rect
             val pos = r.topLeft - motion.root
             val w = with(dens) { r.width.toDp() }
