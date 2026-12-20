@@ -39,7 +39,10 @@ class MainActivity : ComponentActivity() {
     private var onlineStatus by mutableStateOf<String?>(null)
     private var onlineJob: Job? = null
     private var onlineSetup: Pair<Int, Boolean>? = null // seed, control
-    private var update by mutableStateOf<Updates.Available?>(null)
+    private var update by mutableStateOf<Updates.Result.Available?>(null)
+    private var updateStatus by mutableStateOf<String?>(null)
+    private var lastCheck = 0L
+    private var dismissed = 0
     private var imgMsg by mutableStateOf<Pair<String, Boolean>?>(null)
     private var txtMsg by mutableStateOf<Pair<String, Boolean>?>(null)
     private var progress by mutableStateOf<Float?>(null)
@@ -47,7 +50,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Store.init(this)
-        lifecycleScope.launch { delay(1500); update = Updates.check() }
         setContent { Root() }
         // Used by the emulator check (screenshots): demo=game starts a game where the AI also plays your side.
         when (intent?.getStringExtra("demo")) {
@@ -61,6 +63,28 @@ class MainActivity : ComponentActivity() {
                 Store.saveFirst("0"); startAiDraft(false)
                 delay(40000)
                 val a = Cards.protocols.shuffled(); startGame(listOf(a.take(3), a.subList(3, 6)), 0, 777, true, 0, listOf("You", "AI"), null, auto = true)
+            }
+        }
+    }
+
+    // Like Digital Gate: look for a new build when the app opens and every time it comes back to the
+    // foreground (at most every 5 minutes); "Check for updates" in the menu checks at once.
+    override fun onResume() {
+        super.onResume()
+        if (intent?.getStringExtra("demo") != null) return // emulator screenshots
+        if (System.currentTimeMillis() - lastCheck > 5 * 60_000L) checkUpdates(manual = false)
+    }
+
+    private fun checkUpdates(manual: Boolean) {
+        lastCheck = System.currentTimeMillis()
+        if (manual) updateStatus = "Checking…"
+        lifecycleScope.launch {
+            if (!manual) delay(1200)
+            when (val r = Updates.check()) {
+                is Updates.Result.Available -> { updateStatus = "Build ${r.latest} is available."; if (manual || r.latest != dismissed) update = r }
+                is Updates.Result.UpToDate -> updateStatus = "Up to date (build ${Updates.build})."
+                is Updates.Result.Failed -> updateStatus = "Couldn't check for updates: ${r.reason}"
+                Updates.Result.TestBuild -> updateStatus = "Test build: no update check."
             }
         }
     }
@@ -86,6 +110,8 @@ class MainActivity : ComponentActivity() {
                     onOnline = { screen = "online" },
                     onTexts = { screen = "texts" },
                     onRules = { screen = "rules" },
+                    updateStatus = updateStatus,
+                    onCheckUpdates = { checkUpdates(manual = true) },
                 )
                 "setup" -> DraftSetup(onBack = { screen = "menu" }) { random -> startAiDraft(random) }
                 "draft" -> draft?.let { d ->
@@ -106,7 +132,7 @@ class MainActivity : ComponentActivity() {
                 "game" -> game?.let { g -> GameScreen(g, motion, onMenu = { screen = "menu" }, onNewGame = { newGameAfter(g) }) }
             }
             update?.let { u ->
-                UpdateDialog(u.latest, Updates.build, onLater = { update = null }) {
+                UpdateDialog(u.latest, Updates.build, onLater = { dismissed = u.latest; update = null }) {
                     update = null
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u.url)))
                 }

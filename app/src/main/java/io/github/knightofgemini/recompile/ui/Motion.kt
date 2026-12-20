@@ -57,6 +57,7 @@ class Motion {
     private var newOpp = HashSet<Int>()
     private var drawn = HashSet<Int>()
     var tick by mutableIntStateOf(0)
+    var screenScope: CoroutineScope? = null
 
     fun reset() { board.clear(); hand.clear(); prevBoard.clear(); prevHand.clear(); moves.clear(); ghosts.clear(); lastEv = 0; version = -1 }
 
@@ -64,6 +65,7 @@ class Motion {
     fun step(s: S, v: Int, scope: CoroutineScope, reduced: Boolean) {
         if (v == version) return
         version = v
+        moves.clear()
         prevBoard = HashMap(board); prevHand = HashMap(hand)
         dragFrom?.let { prevHand[it.first] = it.second }
         dragFrom = null
@@ -130,10 +132,14 @@ class Motion {
         if (kotlin.math.abs(dx) + kotlin.math.abs(dy) < 2f && kotlin.math.abs(sx - 1f) < 0.04f && !fade) return
         val m = Move(dx, dy, sx, sy, fade, delayMs)
         moves[uid] = m
-        scope.launch {
-            delay(delayMs.toLong())
-            m.t.animateTo(0f, tween(440, easing = EASE))
-            if (moves[uid] === m) moves.remove(uid)
+        // runs in the game screen's scope, so a card leaving the screen can't leave a half-finished move behind
+        (screenScope ?: scope).launch {
+            try {
+                delay(delayMs.toLong())
+                m.t.animateTo(0f, tween(440, easing = EASE))
+            } finally {
+                if (moves[uid] === m) moves.remove(uid)
+            }
         }
     }
 

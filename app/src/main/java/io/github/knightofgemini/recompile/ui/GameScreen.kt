@@ -77,6 +77,7 @@ fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame:
     val req = g.pending
     val me = g.me
     motion.me = me
+    motion.screenScope = scope
     // new game step: reset choices and prepare animations
     LaunchedEffect(v) {
         ui.sel = null; ui.handSel.clear()
@@ -491,7 +492,7 @@ private fun ProtoChip(name: String, compiled: Boolean, flash: Float, g: GameCont
                 .clickable { zoom = true },
         ) {
             Image(img, name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
-                alignment = androidx.compose.ui.BiasAlignment(0f, if (shown && side != null) 0.28f else -0.06f))
+                alignment = androidx.compose.ui.BiasAlignment(0f, if (shown && side != null) 0.74f else -0.1f))
             if (flash > 0f) Box(Modifier.fillMaxSize().background(K.hot.copy(alpha = 0.35f * flash)))
             if (shown && side == null) Text("✓", Modifier.align(Alignment.CenterEnd).padding(end = 6.dp), color = c, fontSize = 14.sp)
         }
@@ -923,3 +924,4 @@ private fun Sheets(g: GameController, ui: UiState, onMenu: () -> Unit, onNewGame
         }
     }
 }
+

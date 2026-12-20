@@ -52,7 +52,7 @@ fun Section(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-fun Menu(hasGame: Boolean, onResume: () -> Unit, onAi: () -> Unit, onOnline: () -> Unit, onTexts: () -> Unit, onRules: () -> Unit) {
+fun Menu(hasGame: Boolean, onResume: () -> Unit, onAi: () -> Unit, onOnline: () -> Unit, onTexts: () -> Unit, onRules: () -> Unit, updateStatus: String?, onCheckUpdates: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().prismBackdrop().systemBarsPadding()) {
         val wide = maxWidth > maxHeight && maxWidth >= 600.dp
         Column(
@@ -64,13 +64,12 @@ fun Menu(hasGame: Boolean, onResume: () -> Unit, onAi: () -> Unit, onOnline: () 
                 Row(Modifier.fillMaxWidth().widthIn(max = 1080.dp), horizontalArrangement = Arrangement.spacedBy(20.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     MenuHero(Modifier.weight(1f).heightIn(min = 260.dp).aspectRatio(1.15f))
-                    MenuActions(hasGame, onResume, onAi, onOnline, onTexts, onRules, Modifier.weight(1f))
+                    MenuActions(hasGame, onResume, onAi, onOnline, onTexts, onRules, updateStatus, onCheckUpdates, Modifier.weight(1f))
                 }
             } else {
                 MenuHero(Modifier.widthIn(max = 460.dp).fillMaxWidth().aspectRatio(1.38f))
-                MenuActions(hasGame, onResume, onAi, onOnline, onTexts, onRules, Modifier.widthIn(max = 460.dp).fillMaxWidth())
+                MenuActions(hasGame, onResume, onAi, onOnline, onTexts, onRules, updateStatus, onCheckUpdates, Modifier.widthIn(max = 460.dp).fillMaxWidth())
             }
-            if (BuildConfig.APP_BUILD > 0) Text("Build ${BuildConfig.APP_BUILD}", color = K.dim, fontSize = 11.sp)
         }
     }
 }
@@ -91,13 +90,15 @@ private fun MenuHero(modifier: Modifier) {
 }
 
 @Composable
-private fun MenuActions(hasGame: Boolean, onResume: () -> Unit, onAi: () -> Unit, onOnline: () -> Unit, onTexts: () -> Unit, onRules: () -> Unit, modifier: Modifier) {
+private fun MenuActions(hasGame: Boolean, onResume: () -> Unit, onAi: () -> Unit, onOnline: () -> Unit, onTexts: () -> Unit, onRules: () -> Unit, updateStatus: String?, onCheckUpdates: () -> Unit, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (hasGame) Btn("Resume game", Modifier.fillMaxWidth(), primary = true, onClick = onResume)
         ModeTile("Play vs AI", "Solo game", K.me, onAi)
         ModeTile("Play online", "Create or join a room", K.violet, onOnline)
         Btn("Card texts & images", Modifier.fillMaxWidth(), onClick = onTexts)
         Btn("How to play", Modifier.fillMaxWidth(), onClick = onRules)
+        Btn("Check for updates", Modifier.fillMaxWidth(), onClick = onCheckUpdates)
+        updateStatus?.let { Text(it, color = K.dim, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) }
         Column(Modifier.fillMaxWidth().clip(K.panelShape).spectralPanel().border(1.dp, K.line, K.panelShape).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Screen", color = K.dim, fontSize = 12.sp)
@@ -106,6 +107,7 @@ private fun MenuActions(hasGame: Boolean, onResume: () -> Unit, onAi: () -> Unit
                 (if (Store.hasScans) "Card scans in use. " else "") + (if (Store.originals != null) "Original card texts loaded." else "Using built-in placeholder texts."),
                 color = K.dim, fontSize = 12.sp,
             )
+            Text(if (BuildConfig.APP_BUILD > 0) "Build ${BuildConfig.APP_BUILD}" else "Test build", color = K.dim, fontSize = 11.sp)
         }
     }
 }
@@ -329,3 +331,4 @@ fun UpdateDialog(latest: Int, current: Int, onLater: () -> Unit, onInstall: () -
         }
     }
 }
+

@@ -149,3 +149,4 @@ fun Seg(options: List<Pair<String, String>>, value: String, onPick: (String) -> 
 
 @Composable
 fun RowScope.Spacer1() = Box(Modifier.weight(1f))
+

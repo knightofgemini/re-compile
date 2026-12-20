@@ -1,6 +1,6 @@
 name: Emulator check (screenshots)
 # Manual (Actions → Emulator check → Run workflow): builds a debug APK of the chosen branch, runs it on an Android emulator and saves screenshots
-# (portrait and landscape, a demo game where the AI plays both sides) in the branch "shots".
+# (update popup with an old build number, portrait and landscape, a demo game where the AI plays both sides) in the branch "shots".
 on:
   workflow_dispatch:
 permissions:
@@ -15,6 +15,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.11.1" }
       - run: gradle --no-daemon :app:assembleDebug
+        env: { APP_BUILD: "1", VC: "1" }
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -31,7 +32,7 @@ jobs:
           script: |
             mkdir -p shots
             adb install -r app/build/outputs/apk/debug/app-debug.apk
-            adb shell am start -n io.github.knightofgemini.recompile/.MainActivity ; sleep 6 ; adb exec-out screencap -p > shots/01-menu.png
+            adb shell am start -n io.github.knightofgemini.recompile/.MainActivity ; sleep 10 ; adb exec-out screencap -p > shots/01-menu-update.png
             adb shell am force-stop io.github.knightofgemini.recompile
             adb shell am start -n io.github.knightofgemini.recompile/.MainActivity --es demo setup ; sleep 4 ; adb exec-out screencap -p > shots/02-setup.png
             adb shell am force-stop io.github.knightofgemini.recompile
