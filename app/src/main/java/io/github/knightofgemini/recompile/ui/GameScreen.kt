@@ -22,6 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -65,6 +67,7 @@ private class UiState {
     val handSel = mutableStateListOf<Int>()
     var zoom by mutableStateOf<Int?>(null)      // board uid
     var zoomHand by mutableStateOf<String?>(null) // card id
+    var preview by mutableStateOf<String?>(null)  // card id shown in the popup above the hand
     var sheet by mutableStateOf<String?>(null)  // menu | log | over | choice | reveal
 }
 
@@ -80,7 +83,7 @@ fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame:
     motion.screenScope = scope
     // new game step: reset choices and prepare animations
     LaunchedEffect(v) {
-        ui.sel = null; ui.handSel.clear()
+        ui.sel = null; ui.handSel.clear(); ui.preview = null
         if (req is Req.PlayReq) ui.faceUp = req.plays.any { it.up } || req.plays.isEmpty()
         if (req is Req.Choice || req is Req.Reveal) { delay(300); ui.sheet = if (req is Req.Choice) "choice" else "reveal" }
         else if (ui.sheet == "choice" || ui.sheet == "reveal") ui.sheet = null
@@ -117,6 +120,7 @@ fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame:
                 HandArea(g, ui, motion, horizontal = true, modifier = Modifier.height(if (Store.hasScans) 186.dp else 182.dp)) { answer(it) }
             }
         }
+        ui.preview?.let { id -> HandPreview(id, landscape) { ui.preview = null; ui.sel = null } }
         FxLayer(motion, me)
         DragLayer(g, motion)
         ToastLayer(motion)
@@ -167,7 +171,29 @@ private fun Board(g: GameController, ui: UiState, motion: Motion, src: io.github
     val playLines: List<Int> = if (req is Req.PlayReq && ui.sel != null) req.plays.filter { it.uid == ui.sel && it.up == ui.faceUp }.map { it.line }.distinct() else emptyList()
     val dragLines: List<Int> = motion.drag?.let { d -> if (req is Req.PlayReq) req.plays.filter { it.uid == d.uid && it.up == ui.faceUp }.map { it.line }.distinct() else emptyList() } ?: emptyList()
     val lineReq = req as? Req.Line
-    Column(modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
+    val tilt = Store.view3d
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 6.dp)
+            .graphicsLayer {
+                // 3D table: the board leans back, the opponent's side is further away
+                if (tilt) {
+                    rotationX = 24f
+                    cameraDistance = 9f * density
+                    transformOrigin = TransformOrigin(0.5f, 0.78f)
+                    scaleX = 1.06f; scaleY = 1.02f
+                }
+            }
+            .drawBehind {
+                if (tilt) {
+                    // table surface: a soft light and grid lines that show the perspective
+                    drawRect(androidx.compose.ui.graphics.Brush.radialGradient(listOf(K.me.copy(alpha = 0.10f), Color.Transparent), center = Offset(size.width / 2, size.height * 0.6f), radius = size.maxDimension * 0.7f))
+                    val step = size.height / 12f
+                    var y = 0f
+                    while (y <= size.height) { drawLine(K.me.copy(alpha = 0.05f), Offset(0f, y), Offset(size.width, y), 1.5f); y += step }
+                    for (k in 0..3) { val x = size.width * k / 3f; drawLine(K.me.copy(alpha = 0.08f), Offset(x, 0f), Offset(x, size.height), 1.5f) }
+                }
+            },
+    ) {
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (l in 0..2) StackColumn(g, ui, motion, g.opp, l, src, scans, narrow, lineReq?.options?.contains(l) == true, Modifier.weight(1f), answer)
         }
@@ -294,6 +320,7 @@ private fun BoardCard(
                 rotationY = rot.value
                 cameraDistance = 12f * density
             }
+            .then(if (Store.view3d && !covered) Modifier.shadow(6.dp, RoundedCornerShape(8.dp)) else Modifier)
             .border(BorderStroke(if (ring == Color.Transparent) 0.dp else 2.dp, ring), RoundedCornerShape(8.dp))
             .clip(RoundedCornerShape(8.dp))
             .pointerInput(c.uid, isTarget) {
@@ -312,6 +339,27 @@ private fun BoardCard(
 
 private typealias Dp = androidx.compose.ui.unit.Dp
 
+// Errata drawn over the printed text of a scan: a plate in the card's style with the corrected text
+// (or an empty plate when the command no longer exists). `full` is the height of the whole card.
+@Composable
+fun ErrataPlates(id: String, width: Dp, full: Dp, onlyTop: Boolean = false) {
+    val e = io.github.knightofgemini.recompile.data.Errata.zones[id] ?: return
+    val spec = mapOf("top" to (0.225f to 0.222f), "middle" to (0.47f to 0.232f), "bottom" to (0.725f to 0.262f))
+    for ((z, txt) in e) {
+        if (onlyTop && z != "top") continue
+        val (top, h) = spec[z] ?: continue
+        val fs = (width.value * 0.047f).coerceAtLeast(5f)
+        Box(
+            Modifier.offset(x = width * 0.055f, y = full * top).width(width * 0.89f).height(full * h)
+                .clip(RoundedCornerShape(3.dp)).background(Color(0xF20D1117)).border(0.6.dp, K.zone(z).copy(alpha = 0.7f), RoundedCornerShape(3.dp))
+                .padding(horizontal = width * 0.03f, vertical = width * 0.02f),
+        ) {
+            if (txt.isNotEmpty()) Text(rich(txt), color = Color.White, fontSize = fs.sp, lineHeight = (fs * 1.18f).sp)
+            Text("ERRATA", Modifier.align(Alignment.BottomEnd), color = K.zone(z), fontSize = (fs * 0.7f).sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
 @Composable
 private fun ScanCard(g: GameController, c: C, covered: Boolean, tiny: Boolean, scan: androidx.compose.ui.graphics.ImageBitmap, isSrc: Boolean, src: io.github.knightofgemini.recompile.engine.Src?, zoneGlow: String?, glow: Float) {
     g.version // follow every game step
@@ -322,6 +370,7 @@ private fun ScanCard(g: GameController, c: C, covered: Boolean, tiny: Boolean, s
         BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(750f / (1050f * part)).background(Color.Black)) {
             val full = maxWidth * (1050f / 750f)
             Image(scan, null, Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height(full), contentScale = ContentScale.FillWidth, alignment = Alignment.TopCenter)
+            if (!tiny) ErrataPlates(c.id, maxWidth, full, onlyTop = true)
             if (!tiny) {
                 val lit = isSrc && src?.zone == "top"
                 val glowTop = zoneGlow == "top" && glow > 0f
@@ -334,6 +383,7 @@ private fun ScanCard(g: GameController, c: C, covered: Boolean, tiny: Boolean, s
     } else {
         BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(750f / 1050f).background(Color.Black)) {
             Image(scan, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            ErrataPlates(c.id, maxWidth, maxHeight)
             ZoneOverlays(zones, if (isSrc) src?.zone else null, zoneGlow, glow, maxHeight)
         }
     }
@@ -580,8 +630,27 @@ private fun HandArea(g: GameController, ui: UiState, motion: Motion, horizontal:
     Box(modifier.fillMaxWidth().spectralPanel(K.me, .06f)) {
         if (hand.isEmpty()) Text("No cards in hand", Modifier.padding(12.dp), color = K.dim)
         if (horizontal) {
-            Row(Modifier.fillMaxSize().horizontalScroll(scroll).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
-                for (c in hand) key(c.uid) { HandCard(g, ui, motion, c, horizontal, Modifier.width(if (Store.scan(c.id) != null) 116.dp else 118.dp), answer) }
+            // a fan: all cards visible; they overlap when they don't fit, the selected one comes on top
+            BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 8.dp).padding(top = 14.dp, bottom = 6.dp)) {
+                val cardW = minOf(maxHeight * (750f / 1050f), 120.dp)
+                val n = hand.size
+                val step = if (n <= 1) 0.dp else minOf(cardW + 6.dp, (maxWidth - cardW) / (n - 1))
+                val startX = (maxWidth - (cardW + step * (n - 1).coerceAtLeast(0))) / 2
+                val mid = (n - 1) / 2f
+                hand.forEachIndexed { i, c ->
+                    key(c.uid) {
+                        val sel = ui.sel == c.uid || ui.preview == c.id
+                        val tilt = if (n > 1) (i - mid) * minOf(4f, 18f / n) else 0f
+                        HandCard(g, ui, motion, c, horizontalHand = false,
+                            modifier = Modifier.offset(x = startX + step * i).width(cardW).zIndex(if (sel) 100f else i.toFloat())
+                                .graphicsLayer {
+                                    rotationZ = if (sel) 0f else tilt
+                                    translationY = if (sel) 0f else (abs(i - mid) * abs(i - mid) * 1.6f).dp.toPx()
+                                    transformOrigin = TransformOrigin(0.5f, 1f)
+                                },
+                            answer = answer, fanned = true)
+                    }
+                }
             }
         } else {
             Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -595,7 +664,7 @@ private fun HandArea(g: GameController, ui: UiState, motion: Motion, horizontal:
 }
 
 @Composable
-private fun HandCard(g: GameController, ui: UiState, motion: Motion, c: C, horizontalHand: Boolean, modifier: Modifier, answer: (Any?) -> Unit) {
+private fun HandCard(g: GameController, ui: UiState, motion: Motion, c: C, horizontalHand: Boolean, modifier: Modifier, answer: (Any?) -> Unit, fanned: Boolean = false) {
     g.version // follow every game step
     val req = g.pending
     val scope = rememberCoroutineScope()
@@ -650,11 +719,12 @@ private fun HandCard(g: GameController, ui: UiState, motion: Motion, c: C, horiz
                                 else when (val r = g.pending) {
                                     is Req.PlayReq -> if (playable) {
                                         ui.sel = if (ui.sel == c.uid) null else c.uid
+                                        ui.preview = if (ui.sel == null) null else c.id
                                         if (ui.faceUp && r.plays.none { it.uid == c.uid && it.up }) ui.faceUp = false
                                         if (!ui.faceUp && r.plays.none { it.uid == c.uid && !it.up }) ui.faceUp = true
-                                    } else ui.zoomHand = c.id
-                                    is Req.Hand -> if (c.uid in ui.handSel) ui.handSel.remove(c.uid) else if (ui.handSel.size < r.max) ui.handSel.add(c.uid)
-                                    else -> ui.zoomHand = c.id
+                                    } else ui.preview = if (ui.preview == c.id) null else c.id
+                                    is Req.Hand -> { if (c.uid in ui.handSel) ui.handSel.remove(c.uid) else if (ui.handSel.size < r.max) ui.handSel.add(c.uid); ui.preview = c.id }
+                                    else -> ui.preview = if (ui.preview == c.id) null else c.id
                                 }
                             }
                             break
@@ -663,14 +733,15 @@ private fun HandCard(g: GameController, ui: UiState, motion: Motion, c: C, horiz
                         if (mode == 0) {
                             val along = if (horizontalHand) abs(total.x) else abs(total.y)
                             val across = if (horizontalHand) abs(total.y) else abs(total.x)
-                            if (playable && across > slop && across > along) {
+                            if (playable && ((fanned && total.getDistance() > slop) || (across > slop && across > along))) {
                                 mode = 1
                                 val r = g.pending as Req.PlayReq
                                 if (ui.faceUp && r.plays.none { it.uid == c.uid && it.up }) ui.faceUp = false
                                 if (!ui.faceUp && r.plays.none { it.uid == c.uid && !it.up }) ui.faceUp = true
                                 ui.sel = c.uid
+                                ui.preview = null
                                 motion.drag = Motion.Drag(c.uid, myRect, down.position)
-                            } else if (along > slop) mode = 2
+                            } else if (along > slop && !fanned) mode = 2
                         }
                         if (mode == 1) {
                             ch.consume()
@@ -685,7 +756,13 @@ private fun HandCard(g: GameController, ui: UiState, motion: Motion, c: C, horiz
 @Composable
 fun HandFace(c: C) {
     val scan = Store.scan(c.id)
-    if (scan != null) { Image(scan, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop); return }
+    if (scan != null) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            Image(scan, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            ErrataPlates(c.id, maxWidth, maxHeight)
+        }
+        return
+    }
     val d = c.def
     val t = Store.textOf(c.id)
     val col = K.pc(d.protocol)
@@ -818,6 +895,23 @@ private fun ZoomOverlay(g: GameController, uid: Int?, handId: String?, close: ()
     }
 }
 
+// Popup with the selected hand card, big enough to read; it doesn't block the board, so you can
+// still tap a line (or drag the card) to play it.
+@Composable
+private fun HandPreview(id: String, landscape: Boolean, close: () -> Unit) {
+    Box(Modifier.fillMaxSize().padding(top = if (landscape) 56.dp else 84.dp, start = 12.dp, end = 12.dp),
+        contentAlignment = if (landscape) Alignment.TopStart else Alignment.TopCenter) {
+        Column(
+            Modifier.widthIn(max = if (landscape) 200.dp else 230.dp).fillMaxWidth(if (landscape) 0.32f else 0.6f)
+                .shadow(18.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).background(K.bg2.copy(alpha = 0.96f))
+                .border(1.dp, K.me.copy(alpha = 0.6f), RoundedCornerShape(14.dp)).clickable(onClick = close).padding(8.dp),
+        ) {
+            ZoomCard(id, inHand = true, up = true, covered = false, foot = null)
+            Text("Tap a highlighted line or drag the card to play it · tap here to close", Modifier.padding(top = 6.dp), color = K.dim, fontSize = 10.sp, lineHeight = 12.sp)
+        }
+    }
+}
+
 @Composable
 fun ZoomCard(id: String, inHand: Boolean, up: Boolean, covered: Boolean, foot: String?) {
     val d = Cards.byId[id]!!
@@ -833,6 +927,7 @@ fun ZoomCard(id: String, inHand: Boolean, up: Boolean, covered: Boolean, foot: S
         if (scan != null) {
             BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(750f / 1050f).clip(RoundedCornerShape(12.dp)).background(Color.Black)) {
                 Image(scan, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                ErrataPlates(id, maxWidth, maxHeight)
                 ZoneOverlays(if (inHand) zones.mapValues { "on" } else zones, null, null, 0f, maxHeight)
             }
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -907,6 +1002,8 @@ private fun Sheets(g: GameController, ui: UiState, onMenu: () -> Unit, onNewGame
                     Text("Menu", color = K.ink, fontFamily = K.disp, fontWeight = FontWeight.Bold)
                     Text("Screen", color = K.dim, fontSize = 13.sp)
                     Seg(listOf("auto" to "Auto", "portrait" to "Portrait", "landscape" to "Landscape"), Store.orientation) { Store.saveOrientation(it) }
+                    Text("Table", color = K.dim, fontSize = 13.sp)
+                    Seg(listOf("3d" to "3D", "flat" to "Flat"), if (Store.view3d) "3d" else "flat") { Store.saveView3d(it == "3d") }
                     Btn("Back to game", Modifier.fillMaxWidth()) { ui.sheet = null }
                     Btn("Main menu (keep game)", Modifier.fillMaxWidth()) { ui.sheet = null; onMenu() }
                 }

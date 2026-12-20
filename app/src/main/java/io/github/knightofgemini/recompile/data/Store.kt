@@ -22,6 +22,7 @@ object Store {
     private val prefs get() = ctx.getSharedPreferences("compile", Context.MODE_PRIVATE)
 
     var control by mutableStateOf(true)
+    var view3d by mutableStateOf(true)
     var orientation by mutableStateOf("auto") // auto | portrait | landscape
     var firstPref by mutableStateOf("r")      // 0 me | 1 opponent | r random
     var originals by mutableStateOf<Map<String, CardText>?>(null)
@@ -30,12 +31,14 @@ object Store {
     fun init(c: Context) {
         ctx = c.applicationContext
         control = prefs.getBoolean("control", true)
+        view3d = prefs.getBoolean("view3d", true)
         orientation = prefs.getString("orientation", "auto") ?: "auto"
         firstPref = prefs.getString("first", "r") ?: "r"
         loadTexts()
         loadScans()
     }
 
+    fun saveView3d(v: Boolean) { view3d = v; prefs.edit().putBoolean("view3d", v).apply() }
     fun saveControl(v: Boolean) { control = v; prefs.edit().putBoolean("control", v).apply() }
     fun saveOrientation(v: String) { orientation = v; prefs.edit().putString("orientation", v).apply() }
     fun saveFirst(v: String) { firstPref = v; prefs.edit().putString("first", v).apply() }
@@ -60,7 +63,7 @@ object Store {
     }
     // Placeholder texts are shown only until the originals are imported.
     fun textOf(id: String): CardText {
-        originals?.get(id)?.let { return it }
+        originals?.get(id)?.let { return Errata.apply(id, it) }
         val d = Cards.byId[id]!!
         return CardText(d.top, d.middle, d.bottom)
     }
