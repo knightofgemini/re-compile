@@ -182,9 +182,16 @@ class S(
     }
 }
 
-class Ctx(val e: Engine, val p: Int, val uid: Int, private var last: Int) {
+class Ctx(val e: Engine, val p: Int, val uid: Int, private var last: Int, val zone: String = "middle") {
     val o get() = 1 - p
     val s get() = e.s
+    // "If a card is flipped, deleted, or returned, or its command covered, any unresolved effects on that
+    // card are no longer active": checked between the sentences of a command.
+    fun ok(): Boolean {
+        val f = s.find(uid) ?: return false
+        if (!f.c.up) return false
+        return zone == "top" || !f.covered
+    }
     fun line(): Int { s.find(uid)?.let { last = it.l }; return last }
 }
 
@@ -469,7 +476,7 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
         try {
             if (s.depth > 25) { s.log("Effect chain too long: " + Cards.name(f.c.id) + " is skipped."); return }
             s.log(Cards.name(f.c.id) + " activates.")
-            withSource(uid, "middle") { fx(this, Ctx(this, f.p, uid, f.l)) }
+            withSource(uid, "middle") { fx(this, Ctx(this, f.p, uid, f.l, "middle")) }
         } finally { s.depth-- }
     }
 
@@ -496,7 +503,8 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
             s.log(Cards.name(f.c.id) + ": " + phase + " effect.")
             val fx = FX[f.c.id]!!
             val block = (if (phase == "start") fx.start else fx.end)!!
-            withSource(uid, if (f.c.id in START_TOP || f.c.id in END_TOP) "top" else "bottom") { block(this, Ctx(this, f.p, uid, f.l)) }
+            val zone = if (f.c.id in START_TOP || f.c.id in END_TOP) "top" else "bottom"
+            withSource(uid, zone) { block(this, Ctx(this, f.p, uid, f.l, zone)) }
             if (s.winner != null) return
         }
     }
@@ -524,7 +532,7 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
             s.players[q].lines[l].clear()
         }
         if (!proto.compiled) proto.compiled = true
-        else if (refill(o)) {
+        else if (s.players[o].deck.isNotEmpty()) {
             // the card changes ownership and keeps it (also in the trash or when shuffled into a deck)
             val taken = s.players[o].deck.removeAt(s.players[o].deck.size - 1)
             s.players[p].hand.add(C(taken.uid, taken.id, p))
@@ -564,7 +572,7 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
         }
         if (!compiled) {
             val plays = s.legalPlays(p)
-            val canRefresh = s.players[p].hand.size < 5
+            val canRefresh = s.players[p].hand.size < 5 && (s.players[p].deck.isNotEmpty() || s.players[p].trash.isNotEmpty())
             if (plays.isNotEmpty() || canRefresh) {
                 when (val a = ask(Req.PlayReq(p, "Play a card or refresh", plays, canRefresh, true, null))) {
                     is Refresh -> { if (s.control == p) useControl(p); refresh(p) }
@@ -614,13 +622,13 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
         val FX: Map<String, Fx> = mapOf(
             "darkness-0" to Fx(middle = { c ->
                 drawCards(c.p, 3)
-                pickCard(c.p, "Shift 1 of your opponent's covered cards", s.all { it.p == c.o && it.covered }, action = "shift")?.let { shiftTo(c.p, it) }
+                if (c.ok()) pickCard(c.p, "Shift 1 of your opponent's covered cards", s.all { it.p == c.o && it.covered }, action = "shift")?.let { shiftTo(c.p, it) }
             }),
             "darkness-1" to Fx(middle = { c ->
                 val u = pickCard(c.p, "Flip 1 of your opponent's cards", s.uncovered { it.p == c.o }, action = "flip")
                 if (u != null) {
                     flipCard(u)
-                    if (s.find(u) != null && yesNo(c.p, "Shift that card?")) shiftTo(c.p, u)
+                    if (c.ok() && s.find(u) != null && yesNo(c.p, "Shift that card?")) shiftTo(c.p, u)
                 }
             }),
             "darkness-2" to Fx(middle = { c ->
@@ -650,9 +658,9 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
             "death-1" to Fx(start = { c ->
                 if (yesNo(c.p, "Death 1: draw 1 card and delete 1 other card? (Death 1 is deleted either way)", 1)) {
                     drawCards(c.p, 1)
-                    pickCard(c.p, "Delete 1 other card", s.uncovered { it.c.uid != c.uid }, action = "delete")?.let { deleteCard(it) }
+                    if (c.ok()) pickCard(c.p, "Delete 1 other card", s.uncovered { it.c.uid != c.uid }, action = "delete")?.let { deleteCard(it) }
                 }
-                deleteCard(c.uid)
+                if (c.ok()) deleteCard(c.uid)
             }),
             "death-2" to Fx(middle = { c ->
                 pickLine(c.p, "Delete all cards with value 1 or 2 in a line", listOf(0, 1, 2), preview = Preview("remove", where = "v12", dest = "trash"))?.let { removeWhere(it, "v12", "trash") }
@@ -664,23 +672,23 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
             "death-5" to discard1,
             "fire-0" to Fx(middle = { c ->
                 pickCard(c.p, "Flip 1 other card", s.uncovered { it.c.uid != c.uid }, action = "flip")?.let { flipCard(it) }
-                drawCards(c.p, 2)
+                if (c.ok()) drawCards(c.p, 2)
             }),
             "fire-1" to Fx(middle = { c ->
-                if (discardCards(c.p, 1, 1, "Discard 1 card, then delete 1 card") > 0)
+                if (discardCards(c.p, 1, 1, "Discard 1 card, then delete 1 card") > 0 && c.ok())
                     pickCard(c.p, "Delete 1 card", s.uncovered(), action = "delete")?.let { deleteCard(it) }
             }),
             "fire-2" to Fx(middle = { c ->
-                if (discardCards(c.p, 1, 1, "Discard 1 card, then return 1 card") > 0)
+                if (discardCards(c.p, 1, 1, "Discard 1 card, then return 1 card") > 0 && c.ok())
                     pickCard(c.p, "Return 1 card to its owner's hand", s.uncovered(), action = "return")?.let { returnCard(it) }
             }),
             "fire-3" to Fx(end = { c ->
-                if (discardCards(c.p, 0, 1, "Fire 3: you may discard 1 card to flip 1 card") > 0)
+                if (discardCards(c.p, 0, 1, "Fire 3: you may discard 1 card to flip 1 card") > 0 && c.ok())
                     pickCard(c.p, "Flip 1 card", s.uncovered(), action = "flip")?.let { flipCard(it) }
             }),
             "fire-4" to Fx(middle = { c ->
                 val n = discardCards(c.p, 1, 99, "Discard 1 or more cards, then draw that many plus 1")
-                drawCards(c.p, n + 1)
+                if (c.ok()) drawCards(c.p, n + 1)
             }),
             "fire-5" to discard1,
             "gravity-0" to Fx(middle = { c ->
@@ -699,7 +707,7 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
             }),
             "gravity-1" to Fx(middle = { c ->
                 drawCards(c.p, 2)
-                val u = pickCard(c.p, "Shift 1 card to or from this line", s.uncovered(), action = "shift")
+                val u = if (c.ok()) pickCard(c.p, "Shift 1 card to or from this line", s.uncovered(), action = "shift") else null
                 if (u != null) {
                     val f = s.find(u)!!
                     if (f.l == c.line()) shiftTo(c.p, u) else shiftCard(u, c.line())
@@ -710,7 +718,7 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
                 if (u != null) {
                     flipCard(u)
                     val f = s.find(u)
-                    if (f != null && f.l != c.line()) shiftCard(u, c.line())
+                    if (c.ok() && f != null && f.l != c.line()) shiftCard(u, c.line())
                 }
             }),
             "gravity-4" to Fx(middle = { c ->
@@ -738,7 +746,7 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
             }),
             "life-2" to Fx(middle = { c ->
                 drawCards(c.p, 1)
-                pickCard(c.p, "You may flip 1 face-down card", s.uncovered { !it.c.up }, optional = true, action = "flip")?.let { flipCard(it) }
+                if (c.ok()) pickCard(c.p, "You may flip 1 face-down card", s.uncovered { !it.c.up }, optional = true, action = "flip")?.let { flipCard(it) }
             }),
             "life-3" to Fx(),
             "life-4" to Fx(middle = { c -> val f = s.find(c.uid); if (f != null && f.i > 0) drawCards(c.p, 1) }),
@@ -747,6 +755,7 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
                 val u = pickCard(c.p, "Flip 1 card, then draw cards equal to its value", s.uncovered(), action = "flip")
                 if (u != null) {
                     flipCard(u)
+                    if (!c.ok()) return@Fx
                     val n = s.find(u)?.let { s.cardValue(it.p, it.l, it.c) }
                         ?: if (s.players.any { pl -> pl.trash.any { it.uid == u } }) s.players.flatMap { it.trash }.first { it.uid == u }.def.value else 2
                     if (n > 0) drawCards(c.p, n)
@@ -755,7 +764,7 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
             "light-1" to Fx(end = { c -> drawCards(c.p, 1) }),
             "light-2" to Fx(middle = { c ->
                 drawCards(c.p, 2)
-                val u = pickCard(c.p, "Reveal 1 face-down card", s.uncovered { !it.c.up }, action = "reveal")
+                val u = if (!c.ok()) null else pickCard(c.p, "Reveal 1 face-down card", s.uncovered { !it.c.up }, action = "reveal")
                 if (u != null) {
                     val f = s.find(u)!!
                     s.log("Revealed: " + Cards.name(f.c.id) + ".")
@@ -793,12 +802,13 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
             "metal-0" to Fx(middle = { c -> pickCard(c.p, "Flip 1 card", s.uncovered(), action = "flip")?.let { flipCard(it) } }),
             "metal-1" to Fx(middle = { c ->
                 drawCards(c.p, 2)
-                s.noCompile[c.o] = true
+                if (c.ok()) s.noCompile[c.o] = true
                 s.log(s.who(c.o) + " cannot compile next turn.")
             }),
             "metal-2" to Fx(),
             "metal-3" to Fx(middle = { c ->
                 drawCards(c.p, 1)
+                if (!c.ok()) return@Fx
                 val lines = others(c.line()).filter { s.players[0].lines[it].size + s.players[1].lines[it].size >= 8 }
                 pickLine(c.p, "Delete all cards in a line with 8 or more cards", lines, preview = Preview("remove", where = "all", dest = "trash"))?.let { removeWhere(it, "all", "trash") }
             }),
@@ -808,7 +818,7 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
             "plague-1" to Fx(middle = { c -> discardCards(c.o, 1, 1, "Discard 1 card") }),
             "plague-2" to Fx(middle = { c ->
                 val n = discardCards(c.p, 1, 99, "Discard 1 or more cards; opponent discards that many plus 1")
-                if (n > 0) discardCards(c.o, n + 1, n + 1, "Discard " + (n + 1) + " cards")
+                if (n > 0 && c.ok()) discardCards(c.o, n + 1, n + 1, "Discard " + (n + 1) + " cards")
             }),
             "plague-3" to Fx(middle = { c ->
                 val noted = s.uncovered { it.c.up && it.c.uid != c.uid }.toMutableList()
@@ -822,24 +832,26 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
             }),
             "plague-4" to Fx(end = { c ->
                 pickCard(c.o, "Plague 4: delete 1 of your face-down cards", s.uncovered { it.p == c.o && !it.c.up }, action = "delete")?.let { deleteCard(it) }
-                if (s.find(c.uid) != null && yesNo(c.p, "Flip Plague 4?", 1)) flipCard(c.uid)
+                if (c.ok() && yesNo(c.p, "Flip Plague 4?", 1)) flipCard(c.uid)
             }),
             "plague-5" to discard1,
             "psychic-0" to Fx(middle = { c ->
                 drawCards(c.p, 2)
+                if (!c.ok()) return@Fx
                 discardCards(c.o, 2, 2, "Discard 2 cards")
+                if (!c.ok()) return@Fx
                 s.log(s.who(c.o) + " revealed their hand.")
                 ask(Req.Reveal(c.p, s.who(c.o) + "'s hand", s.players[c.o].hand.map { it.id }))
             }),
             "psychic-1" to Fx(start = { c -> flipCard(c.uid) }),
-            "psychic-2" to Fx(middle = { c -> discardCards(c.o, 2, 2, "Discard 2 cards"); rearrange(c.p, c.o, false) }),
+            "psychic-2" to Fx(middle = { c -> discardCards(c.o, 2, 2, "Discard 2 cards"); if (c.ok()) rearrange(c.p, c.o, false) }),
             "psychic-3" to Fx(middle = { c ->
                 discardCards(c.o, 1, 1, "Discard 1 card")
-                pickCard(c.p, "Shift 1 of your opponent's cards", s.uncovered { it.p == c.o }, action = "shift")?.let { shiftTo(c.p, it) }
+                if (c.ok()) pickCard(c.p, "Shift 1 of your opponent's cards", s.uncovered { it.p == c.o }, action = "shift")?.let { shiftTo(c.p, it) }
             }),
             "psychic-4" to Fx(end = { c ->
                 val u = pickCard(c.p, "Psychic 4: you may return 1 of your opponent's cards", s.uncovered { it.p == c.o }, optional = true, action = "return")
-                if (u != null) { returnCard(u); if (s.find(c.uid) != null) flipCard(c.uid) }
+                if (u != null) { returnCard(u); if (c.ok()) flipCard(c.uid) }
             }),
             "psychic-5" to discard1,
             "speed-0" to Fx(middle = { c ->
@@ -855,14 +867,14 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
                 middle = { c -> pickCard(c.p, "Shift 1 of your other cards", s.uncovered { it.p == c.p && it.c.uid != c.uid }, action = "shift")?.let { shiftTo(c.p, it) } },
                 end = { c ->
                     val u = pickCard(c.p, "Speed 3: you may shift 1 of your cards", s.uncovered { it.p == c.p }, optional = true, action = "shift")
-                    if (u != null) { shiftTo(c.p, u); if (s.find(c.uid) != null) flipCard(c.uid) }
+                    if (u != null) { shiftTo(c.p, u); if (c.ok()) flipCard(c.uid) }
                 },
             ),
             "speed-4" to Fx(middle = { c ->
                 pickCard(c.p, "Shift 1 of your opponent's face-down cards", s.uncovered { it.p == c.o && !it.c.up }, action = "shift")?.let { shiftTo(c.p, it) }
             }),
             "speed-5" to discard1,
-            "spirit-0" to Fx(middle = { c -> if (s.control == c.p) useControl(c.p); refresh(c.p); drawCards(c.p, 1) }),
+            "spirit-0" to Fx(middle = { c -> if (s.control == c.p) useControl(c.p); refresh(c.p); if (c.ok()) drawCards(c.p, 1) }),
             "spirit-1" to Fx(
                 middle = { c -> drawCards(c.p, 2) },
                 start = { c ->
@@ -878,7 +890,7 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
             "spirit-5" to discard1,
             "water-0" to Fx(middle = { c ->
                 pickCard(c.p, "Flip 1 other card", s.uncovered { it.c.uid != c.uid }, action = "flip")?.let { flipCard(it) }
-                if (s.find(c.uid) != null) flipCard(c.uid)
+                if (c.ok()) flipCard(c.uid)
             }),
             "water-1" to Fx(middle = { c ->
                 val todo = others(c.line()).toMutableList()
@@ -888,7 +900,7 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
                     playTopFD(c.p, l)
                 }
             }),
-            "water-2" to Fx(middle = { c -> drawCards(c.p, 2); rearrange(c.p, c.p, false) }),
+            "water-2" to Fx(middle = { c -> drawCards(c.p, 2); if (c.ok()) rearrange(c.p, c.p, false) }),
             "water-3" to Fx(middle = { c ->
                 pickLine(c.p, "Return all cards with value 2 in a line", listOf(0, 1, 2), preview = Preview("remove", where = "v2", dest = "hand"))?.let { removeWhere(it, "v2", "hand") }
             }),
