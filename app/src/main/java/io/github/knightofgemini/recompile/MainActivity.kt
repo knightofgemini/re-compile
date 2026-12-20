@@ -103,6 +103,14 @@ class MainActivity : ComponentActivity() {
         val pickTexts = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { importTextsFile(it) } }
         val pickCodex = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { importCodex(it) } }
         BackHandler(enabled = screen != "menu") { leaveScreen() }
+        val conf = androidx.compose.ui.platform.LocalConfiguration.current
+        val base = androidx.compose.ui.platform.LocalDensity.current
+        val minDp = minOf(conf.screenWidthDp, conf.screenHeightDp)
+        // tablets: scale the whole interface so cards, text and buttons are comfortable on a big screen
+        val uiScale = if (minDp >= 600) (minDp / 700f).coerceIn(1f, 1.4f) else 1f
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(base.density * uiScale, base.fontScale),
+        ) {
         Box(Modifier.fillMaxSize()) {
             when (screen) {
                 "menu" -> Menu(
@@ -142,6 +150,7 @@ class MainActivity : ComponentActivity() {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u.url)))
                 }
             }
+        }
         }
     }
 

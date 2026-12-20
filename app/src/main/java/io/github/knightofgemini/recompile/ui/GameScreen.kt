@@ -96,8 +96,26 @@ fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame:
 
     BoxWithConstraints(Modifier.fillMaxSize().prismBackdrop(quiet = true).onGloballyPositioned { motion.root = it.boundsInWindow().topLeft }) {
         val landscape = maxWidth > maxHeight
+        val tablet = minOf(maxWidth, maxHeight) >= 600.dp
         val tick = motion.tick // read so the screen follows motion steps
-        if (landscape) {
+        if (tablet && landscape) {
+            // tablet in landscape: big board, a side column with the selected card and the log, the hand as a wide fan
+            Column(Modifier.fillMaxSize().systemBarsPadding()) {
+                Header(g, ui)
+                Row(Modifier.weight(1f).fillMaxWidth()) {
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        InfoBar(g, top = true, motion)
+                        Board(g, ui, motion, src, Modifier.weight(1f), scans = Store.hasScans, narrow = false, big = true) { answer(it) }
+                        InfoBar(g, top = false, motion)
+                    }
+                    Column(Modifier.width(330.dp).fillMaxHeight().spectralPanel(K.me, .06f)) {
+                        Panel(g, ui, src) { answer(it) }
+                        SideCard(g, ui, Modifier.weight(1f))
+                    }
+                }
+                HandArea(g, ui, motion, horizontal = true, modifier = Modifier.height(232.dp), big = true) { answer(it) }
+            }
+        } else if (landscape) {
             Row(Modifier.fillMaxSize().systemBarsPadding()) {
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     Header(g, ui)
@@ -114,13 +132,13 @@ fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame:
             Column(Modifier.fillMaxSize().systemBarsPadding()) {
                 Header(g, ui)
                 InfoBar(g, top = true, motion)
-                Board(g, ui, motion, src, Modifier.weight(1f), scans = Store.hasScans, narrow = false) { answer(it) }
+                Board(g, ui, motion, src, Modifier.weight(1f), scans = Store.hasScans, narrow = false, big = tablet) { answer(it) }
                 InfoBar(g, top = false, motion)
                 Panel(g, ui, src) { answer(it) }
-                HandArea(g, ui, motion, horizontal = true, modifier = Modifier.height(if (Store.hasScans) 186.dp else 182.dp)) { answer(it) }
+                HandArea(g, ui, motion, horizontal = true, modifier = Modifier.height(if (tablet) 232.dp else if (Store.hasScans) 186.dp else 182.dp), big = tablet) { answer(it) }
             }
         }
-        ui.preview?.let { id -> HandPreview(id, landscape) { ui.preview = null; ui.sel = null } }
+        if (!(tablet && landscape)) ui.preview?.let { id -> HandPreview(id, landscape) { ui.preview = null; ui.sel = null } }
         FxLayer(motion, me)
         DragLayer(g, motion)
         ToastLayer(motion)
@@ -164,7 +182,7 @@ private fun InfoBar(g: GameController, top: Boolean, motion: Motion) {
 }
 
 @Composable
-private fun Board(g: GameController, ui: UiState, motion: Motion, src: io.github.knightofgemini.recompile.engine.Src?, modifier: Modifier, scans: Boolean, narrow: Boolean, answer: (Any?) -> Unit) {
+private fun Board(g: GameController, ui: UiState, motion: Motion, src: io.github.knightofgemini.recompile.engine.Src?, modifier: Modifier, scans: Boolean, narrow: Boolean, big: Boolean = false, answer: (Any?) -> Unit) {
     g.version // follow every game step
     val s = g.s
     val req = g.pending
@@ -172,8 +190,12 @@ private fun Board(g: GameController, ui: UiState, motion: Motion, src: io.github
     val dragLines: List<Int> = motion.drag?.let { d -> if (req is Req.PlayReq) req.plays.filter { it.uid == d.uid && it.up == ui.faceUp }.map { it.line }.distinct() else emptyList() } ?: emptyList()
     val lineReq = req as? Req.Line
     val tilt = Store.view3d
+    BoxWithConstraints(modifier) {
+    // on big screens the cards grow with the board: an uncovered card takes about 3/4 of one side's height
+    val sideH = (maxHeight - (if (big) 130.dp else 90.dp)) / 2
+    val cardW: Dp? = if (!big) null else minOf((maxWidth - 24.dp) / 3 * 0.8f, sideH * 0.74f * (750f / 1050f)).coerceAtLeast(96.dp)
     Column(
-        modifier.fillMaxWidth().padding(horizontal = 6.dp)
+        Modifier.fillMaxSize().padding(horizontal = 6.dp)
             .graphicsLayer {
                 // 3D table: the board leans back, the opponent's side is further away
                 if (tilt) {
@@ -195,24 +217,25 @@ private fun Board(g: GameController, ui: UiState, motion: Motion, src: io.github
             },
     ) {
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (l in 0..2) StackColumn(g, ui, motion, g.opp, l, src, scans, narrow, lineReq?.options?.contains(l) == true, Modifier.weight(1f), answer)
+            for (l in 0..2) StackColumn(g, ui, motion, g.opp, l, src, scans, narrow, lineReq?.options?.contains(l) == true, Modifier.weight(1f), answer, cardW = cardW)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (l in 0..2) ProtoCell(g, motion, l, Modifier.weight(1f))
+            for (l in 0..2) ProtoCell(g, motion, l, Modifier.weight(1f), big)
         }
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (l in 0..2) {
                 val hl = lineReq?.options?.contains(l) == true || l in playLines || l in dragLines
-                StackColumn(g, ui, motion, g.me, l, src, scans, narrow, hl, Modifier.weight(1f), answer, over = motion.drag?.over == l)
+                StackColumn(g, ui, motion, g.me, l, src, scans, narrow, hl, Modifier.weight(1f), answer, over = motion.drag?.over == l, cardW = cardW)
             }
         }
+    }
     }
 }
 
 @Composable
 private fun StackColumn(
     g: GameController, ui: UiState, motion: Motion, p: Int, l: Int, src: io.github.knightofgemini.recompile.engine.Src?, scans: Boolean, narrow: Boolean,
-    highlight: Boolean, modifier: Modifier, answer: (Any?) -> Unit, over: Boolean = false,
+    highlight: Boolean, modifier: Modifier, answer: (Any?) -> Unit, over: Boolean = false, cardW: Dp? = null,
 ) {
     g.version // follow every game step
     val s = g.s
@@ -255,7 +278,7 @@ private fun StackColumn(
             for (i in order) {
                 val c = st[i]
                 key(c.uid) {
-                    BoardCard(g, ui, motion, p, l, c, i < st.size - 1, st.size > 7, src, scans, narrow, answer, ::columnTap)
+                    BoardCard(g, ui, motion, p, l, c, i < st.size - 1, st.size > 7, src, scans, narrow, answer, ::columnTap, cardW)
                 }
             }
         }
@@ -273,7 +296,7 @@ private val hatch = Modifier.drawBehind {
 @Composable
 private fun BoardCard(
     g: GameController, ui: UiState, motion: Motion, p: Int, l: Int, c: C, covered: Boolean, tiny: Boolean,
-    src: io.github.knightofgemini.recompile.engine.Src?, scans: Boolean, narrow: Boolean, answer: (Any?) -> Unit, columnTap: () -> Boolean,
+    src: io.github.knightofgemini.recompile.engine.Src?, scans: Boolean, narrow: Boolean, answer: (Any?) -> Unit, columnTap: () -> Boolean, cardW: Dp? = null,
 ) {
     g.version // follow every game step
     val s = g.s
@@ -302,7 +325,7 @@ private fun BoardCard(
     val zoneGlow = gt?.second
     val scan = if (shownUp) Store.scan(c.id) else null
     val back = if (!shownUp) Store.scan("back") else null
-    val width = if (scans) (if (narrow) 80.dp else 96.dp) else Dp.Unspecified
+    val width = when { cardW != null -> if (scans) cardW else cardW * 1.25f; scans -> if (narrow) 80.dp else 96.dp; else -> Dp.Unspecified }
     val ring = when { isTarget -> K.tgt; isSrc -> K.zone(src!!.zone); glow.value > 0f -> K.zone(zoneGlow ?: "middle").copy(alpha = glow.value); else -> Color.Transparent }
     val dragging = false
     Box(
@@ -489,7 +512,7 @@ private fun DrawnCard(g: GameController, p: Int, l: Int, c: C, up: Boolean, cove
 }
 
 @Composable
-private fun ProtoCell(g: GameController, motion: Motion, l: Int, modifier: Modifier) {
+private fun ProtoCell(g: GameController, motion: Motion, l: Int, modifier: Modifier, big: Boolean = false) {
     g.version // follow every game step
     val s = g.s
     val a = s.total(g.opp, l)
@@ -500,13 +523,13 @@ private fun ProtoCell(g: GameController, motion: Motion, l: Int, modifier: Modif
     val tk = motion.compileFlash[l]
     LaunchedEffect(tk) { if (tk != null) { flash.snapTo(1f); flash.animateTo(0f, tween(1000)) } }
     Column(modifier.padding(vertical = 3.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        ProtoChip(po.name, po.compiled, flash.value, g)
+        ProtoChip(po.name, po.compiled, flash.value, g, big)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             Total(a, K.op, a > b, a >= 10 && a > b)
             Text("  L${l + 1}  ", color = K.dim, fontSize = 11.sp)
             Total(b, K.me, b > a, b >= 10 && b > a)
         }
-        ProtoChip(pm.name, pm.compiled, flash.value, g)
+        ProtoChip(pm.name, pm.compiled, flash.value, g, big)
     }
 }
 
@@ -520,7 +543,7 @@ private fun Total(v: Int, color: Color, lead: Boolean, hot: Boolean) {
 }
 
 @Composable
-private fun ProtoChip(name: String, compiled: Boolean, flash: Float, g: GameController) {
+private fun ProtoChip(name: String, compiled: Boolean, flash: Float, g: GameController, big: Boolean = false) {
     val c = K.pc(name)
     val face = Store.protocolScan(name)
     val side = Store.compiledScan(name)
@@ -536,7 +559,7 @@ private fun ProtoChip(name: String, compiled: Boolean, flash: Float, g: GameCont
         var zoom by remember { mutableStateOf(false) }
         val img = if (shown && side != null) side else face
         Box(
-            Modifier.fillMaxWidth().height(36.dp).graphicsLayer { rotationX = rot.value; cameraDistance = 12f * density }
+            Modifier.fillMaxWidth().height(if (big) 52.dp else 36.dp).graphicsLayer { rotationX = rot.value; cameraDistance = 12f * density }
                 .clip(RoundedCornerShape(8.dp)).background(Color.Black)
                 .border(if (flash > 0f) 2.dp else 1.dp, if (flash > 0f) K.hot.copy(alpha = flash) else if (shown) c else K.line, RoundedCornerShape(8.dp))
                 .clickable { zoom = true },
@@ -623,7 +646,7 @@ private fun SourceChip(g: GameController, src: io.github.knightofgemini.recompil
 
 // ---------- hand ----------
 @Composable
-private fun HandArea(g: GameController, ui: UiState, motion: Motion, horizontal: Boolean, modifier: Modifier, answer: (Any?) -> Unit) {
+private fun HandArea(g: GameController, ui: UiState, motion: Motion, horizontal: Boolean, modifier: Modifier, big: Boolean = false, answer: (Any?) -> Unit) {
     g.version // follow every game step
     val hand = g.s.players[g.me].hand
     val scroll = rememberScrollState()
@@ -632,7 +655,7 @@ private fun HandArea(g: GameController, ui: UiState, motion: Motion, horizontal:
         if (horizontal) {
             // a fan: all cards visible; they overlap when they don't fit, the selected one comes on top
             BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 8.dp).padding(top = 14.dp, bottom = 6.dp)) {
-                val cardW = minOf(maxHeight * (750f / 1050f), 120.dp)
+                val cardW = minOf(maxHeight * (750f / 1050f), if (big) 200.dp else 120.dp)
                 val n = hand.size
                 val step = if (n <= 1) 0.dp else minOf(cardW + 6.dp, (maxWidth - cardW) / (n - 1))
                 val startX = (maxWidth - (cardW + step * (n - 1).coerceAtLeast(0))) / 2
@@ -892,6 +915,21 @@ private fun ZoomOverlay(g: GameController, uid: Int?, handId: String?, close: ()
             }
         } else ZoomCard(id, inHand = f == null, up = f?.c?.up ?: true, covered = f?.covered ?: false,
             foot = if (f != null && !f.c.up) "Your face-down card, worth ${s.cardValue(f.p, f.l, f.c)} points. Its effects are off." else null)
+    }
+}
+
+// Tablet side column: the card you selected (or are looking at) always readable, then the latest moves.
+@Composable
+private fun SideCard(g: GameController, ui: UiState, modifier: Modifier) {
+    g.version // follow every game step
+    val selId = ui.preview ?: ui.sel?.let { u -> g.s.players[g.me].hand.firstOrNull { it.uid == u }?.id }
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (selId != null) ZoomCard(selId, inHand = true, up = true, covered = false, foot = null)
+        else Text("Tap a card in your hand to see it here. Tap a card on the table to zoom in.", color = K.dim, fontSize = 13.sp)
+        Text("Latest moves", color = K.me, fontFamily = K.disp, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        g.s.log.takeLast(10).reversed().forEach {
+            Text(it, color = if (it.startsWith("—")) K.me else K.dim, fontSize = 12.sp, lineHeight = 15.sp)
+        }
     }
 }
 

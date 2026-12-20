@@ -35,13 +35,15 @@ const val TOTAL_IMAGES = 363
 
 @Composable
 fun Page(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().prismBackdrop().systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Btn("←", Modifier.width(48.dp), onClick = onBack)
-            Text(title, color = K.ink, fontFamily = K.disp, fontWeight = FontWeight.Bold, fontSize = 24.sp)
+    Box(Modifier.fillMaxSize().prismBackdrop().systemBarsPadding(), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 900.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Btn("←", Modifier.width(48.dp), onClick = onBack)
+                Text(title, color = K.ink, fontFamily = K.disp, fontWeight = FontWeight.Bold, fontSize = 24.sp)
+            }
+            content()
         }
-        content()
     }
 }
 
@@ -185,7 +187,8 @@ fun DraftBoard(d: DraftState, title: String, oppName: String, onBack: () -> Unit
         Chips("You", d.picks[d.me])
         Chips(oppName, d.picks[1 - d.me])
         val taken = d.picks[0] + d.picks[1]
-        for (row in Cards.protocols.chunked(3)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val cols = if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 900) 4 else 3
+        for (row in Cards.protocols.chunked(cols)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (n in row) {
                 val ok = n !in taken && d.turn == d.me
                 val scan = Store.protocolScan(n)
