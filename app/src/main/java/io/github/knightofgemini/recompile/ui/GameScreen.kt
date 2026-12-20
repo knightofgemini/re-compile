@@ -27,6 +27,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -100,7 +101,7 @@ fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame:
         val wide = maxWidth > 900.dp
         val tick = motion.tick // read so the screen follows motion steps
         if (tablet && landscape) {
-            // tablet in landscape: big board, a side column with the selected card and the log, the hand as a wide fan
+            // tablet in landscape: the board takes the whole height; the hand is on the right, the log is one line at the bottom
             Column(Modifier.fillMaxSize().systemBarsPadding()) {
                 Header(g, ui)
                 Row(Modifier.weight(1f).fillMaxWidth()) {
@@ -109,12 +110,12 @@ fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame:
                         Board(g, ui, motion, src, Modifier.weight(1f), scans = Store.hasScans, narrow = false, big = true) { answer(it) }
                         InfoBar(g, top = false, motion)
                     }
-                    Column(Modifier.width(280.dp).fillMaxHeight().spectralPanel(K.me, .06f)) {
+                    Column(Modifier.width(310.dp).fillMaxHeight().spectralPanel(K.me, .06f)) {
                         Panel(g, ui, src) { answer(it) }
-                        SideCard(g, ui, Modifier.weight(1f))
+                        HandArea(g, ui, motion, horizontal = false, modifier = Modifier.weight(1f)) { answer(it) }
                     }
                 }
-                HandArea(g, ui, motion, horizontal = true, modifier = Modifier.height(196.dp), big = true) { answer(it) }
+                LogLine(g) { ui.sheet = "log" }
             }
         } else if (landscape) {
             Row(Modifier.fillMaxSize().systemBarsPadding()) {
@@ -139,7 +140,7 @@ fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame:
                 HandArea(g, ui, motion, horizontal = true, modifier = Modifier.height(if (tablet) 210.dp else if (Store.hasScans) 176.dp else 172.dp), big = tablet) { answer(it) }
             }
         }
-        if (!(tablet && landscape)) ui.preview?.let { id -> HandPreview(id, landscape) { ui.preview = null; ui.sel = null } }
+        ui.preview?.let { id -> HandPreview(id, landscape) { ui.preview = null; ui.sel = null } }
         FxLayer(motion, me)
         DragLayer(g, motion)
         ToastLayer(motion)
@@ -164,6 +165,53 @@ private fun Header(g: GameController, ui: UiState) {
 }
 
 @Composable
+// Small drawn icons with a number: cards in hand (a fan), deck (a pile), trash (a bin)
+@Composable
+private fun Counter(kind: String, n: Int, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        androidx.compose.foundation.Canvas(Modifier.size(16.dp)) {
+            val w = size.width; val h = size.height
+            val st = androidx.compose.ui.graphics.drawscope.Stroke(1.6.dp.toPx())
+            val cr = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx())
+            when (kind) {
+                "deck" -> for (k in 2 downTo 0) {
+                    val o = k * w * 0.12f
+                    drawRoundRect(Color(0xFF14121C), Offset(w * 0.18f + o, h * 0.08f + o * 0.6f), Size(w * 0.5f, h * 0.7f), cr)
+                    drawRoundRect(color, Offset(w * 0.18f + o, h * 0.08f + o * 0.6f), Size(w * 0.5f, h * 0.7f), cr, st)
+                }
+                "hand" -> for (k in -1..1) {
+                    rotate(k * 18f, Offset(w / 2, h * 0.95f)) {
+                        drawRoundRect(Color(0xFF14121C), Offset(w * 0.3f, h * 0.1f), Size(w * 0.4f, h * 0.62f), cr)
+                        drawRoundRect(color, Offset(w * 0.3f, h * 0.1f), Size(w * 0.4f, h * 0.62f), cr, st)
+                    }
+                }
+                else -> {
+                    drawLine(color, Offset(w * 0.12f, h * 0.22f), Offset(w * 0.88f, h * 0.22f), st.width)
+                    drawLine(color, Offset(w * 0.38f, h * 0.1f), Offset(w * 0.62f, h * 0.1f), st.width)
+                    val path = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(w * 0.2f, h * 0.3f); lineTo(w * 0.28f, h * 0.94f); lineTo(w * 0.72f, h * 0.94f); lineTo(w * 0.8f, h * 0.3f)
+                    }
+                    drawPath(path, color, style = st)
+                    for (x in listOf(0.4f, 0.6f)) drawLine(color, Offset(w * x, h * 0.42f), Offset(w * x, h * 0.82f), st.width * 0.8f)
+                }
+            }
+        }
+        Text("$n", color = color, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+// The latest move on one line (tap for the whole log)
+@Composable
+private fun LogLine(g: GameController, onOpen: () -> Unit) {
+    g.version // follow every game step
+    val last = g.s.log.lastOrNull() ?: ""
+    Row(Modifier.fillMaxWidth().spectralPanel(K.violet, .05f).clickable(onClick = onOpen).padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("LOG", color = K.me, fontFamily = K.disp, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        Text(last, Modifier.weight(1f), color = K.dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
 private fun InfoBar(g: GameController, top: Boolean, motion: Motion) {
     g.version // follow every game step
     val s = g.s
@@ -175,8 +223,12 @@ private fun InfoBar(g: GameController, top: Boolean, motion: Motion) {
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         val who = if (top) (if (g.isOnline) "Opponent" else "AI") else "You"
-        Text("$who · hand ${pl.hand.size}", color = if (top) K.op else K.me, fontSize = 12.sp)
-        Text("deck ${pl.deck.size} · trash ${pl.trash.size}", color = K.dim, fontSize = 12.sp)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(who, color = if (top) K.op else K.me, fontSize = 12.sp)
+            Counter("hand", pl.hand.size, if (top) K.op else K.me)
+            Counter("deck", pl.deck.size, K.dim)
+            Counter("trash", pl.trash.size, K.dim)
+        }
         if (top) Text("Control: $ctl", color = K.dim, fontSize = 12.sp)
         else Text(if (s.noCompile(g.me)) (if (s.current == g.me && s.noCompileTurn[g.me] == s.turn) "You can't compile this turn" else "You can't compile on your next turn") else if (s.noCompile(g.opp)) "Opponent can't compile on their next turn" else "", color = K.op, fontSize = 12.sp)
     }
