@@ -108,12 +108,12 @@ fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame:
                         Board(g, ui, motion, src, Modifier.weight(1f), scans = Store.hasScans, narrow = false, big = true) { answer(it) }
                         InfoBar(g, top = false, motion)
                     }
-                    Column(Modifier.width(330.dp).fillMaxHeight().spectralPanel(K.me, .06f)) {
+                    Column(Modifier.width(280.dp).fillMaxHeight().spectralPanel(K.me, .06f)) {
                         Panel(g, ui, src) { answer(it) }
                         SideCard(g, ui, Modifier.weight(1f))
                     }
                 }
-                HandArea(g, ui, motion, horizontal = true, modifier = Modifier.height(232.dp), big = true) { answer(it) }
+                HandArea(g, ui, motion, horizontal = true, modifier = Modifier.height(196.dp), big = true) { answer(it) }
             }
         } else if (landscape) {
             Row(Modifier.fillMaxSize().systemBarsPadding()) {
@@ -123,7 +123,7 @@ fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame:
                     Board(g, ui, motion, src, Modifier.weight(1f), scans = Store.hasScans, narrow = true) { answer(it) }
                     InfoBar(g, top = false, motion)
                 }
-                Column(Modifier.width(280.dp).fillMaxHeight().spectralPanel(K.me, .06f)) {
+                Column(Modifier.width(if (maxWidth > 900.dp) 280.dp else 240.dp).fillMaxHeight().spectralPanel(K.me, .06f)) {
                     Panel(g, ui, src) { answer(it) }
                     HandArea(g, ui, motion, horizontal = false, modifier = Modifier.weight(1f)) { answer(it) }
                 }
@@ -135,7 +135,7 @@ fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame:
                 Board(g, ui, motion, src, Modifier.weight(1f), scans = Store.hasScans, narrow = false, big = tablet) { answer(it) }
                 InfoBar(g, top = false, motion)
                 Panel(g, ui, src) { answer(it) }
-                HandArea(g, ui, motion, horizontal = true, modifier = Modifier.height(if (tablet) 232.dp else if (Store.hasScans) 186.dp else 182.dp), big = tablet) { answer(it) }
+                HandArea(g, ui, motion, horizontal = true, modifier = Modifier.height(if (tablet) 210.dp else if (Store.hasScans) 176.dp else 172.dp), big = tablet) { answer(it) }
             }
         }
         if (!(tablet && landscape)) ui.preview?.let { id -> HandPreview(id, landscape) { ui.preview = null; ui.sel = null } }
@@ -191,9 +191,14 @@ private fun Board(g: GameController, ui: UiState, motion: Motion, src: io.github
     val lineReq = req as? Req.Line
     val tilt = Store.view3d
     BoxWithConstraints(modifier) {
-    // on big screens the cards grow with the board: an uncovered card takes about 3/4 of one side's height
-    val sideH = (maxHeight - (if (big) 130.dp else 90.dp)) / 2
-    val cardW: Dp? = if (!big) null else minOf((maxWidth - 24.dp) / 3 * 0.8f, sideH * 0.74f * (750f / 1050f)).coerceAtLeast(96.dp)
+    // the cards take all the room the screen gives: as wide as a lane allows, and as tall as one side allows
+    // with the longest stack on the table still fully visible (covered cards show their upper part)
+    val sideH = (maxHeight - (if (big) 82.dp else 64.dp)) / 2 - 8.dp
+    val longest = maxOf(1, (0..1).maxOf { q -> (0..2).maxOf { s.players[q].lines[it].size } })
+    val peek = if (longest > 7) 0.215f else 0.455f
+    val stackH = 1050f / 750f * (1f + (longest - 1) * peek) // stack height in card widths
+    val fitW = (sideH - 3.dp * longest) / stackH
+    val cardW: Dp? = if (!scans) null else minOf((maxWidth - 24.dp) / 3 - 8.dp, fitW, if (big) 260.dp else 190.dp).coerceAtLeast(if (narrow) 64.dp else 72.dp)
     Column(
         Modifier.fillMaxSize().padding(horizontal = 6.dp)
             .graphicsLayer {
