@@ -98,7 +98,7 @@ fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame:
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     Header(g, ui)
                     InfoBar(g, top = true, motion)
-                    Board(g, ui, motion, src, Modifier.weight(1f), scans = Store.scans.isNotEmpty(), narrow = true) { answer(it) }
+                    Board(g, ui, motion, src, Modifier.weight(1f), scans = Store.hasScans, narrow = true) { answer(it) }
                     InfoBar(g, top = false, motion)
                 }
                 Column(Modifier.width(280.dp).fillMaxHeight().background(K.bg2)) {
@@ -110,10 +110,10 @@ fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame:
             Column(Modifier.fillMaxSize().systemBarsPadding()) {
                 Header(g, ui)
                 InfoBar(g, top = true, motion)
-                Board(g, ui, motion, src, Modifier.weight(1f), scans = Store.scans.isNotEmpty(), narrow = false) { answer(it) }
+                Board(g, ui, motion, src, Modifier.weight(1f), scans = Store.hasScans, narrow = false) { answer(it) }
                 InfoBar(g, top = false, motion)
                 Panel(g, ui, src) { answer(it) }
-                HandArea(g, ui, motion, horizontal = true, modifier = Modifier.height(if (Store.scans.isNotEmpty()) 186.dp else 182.dp)) { answer(it) }
+                HandArea(g, ui, motion, horizontal = true, modifier = Modifier.height(if (Store.hasScans) 186.dp else 182.dp)) { answer(it) }
             }
         }
         FxLayer(motion, me)
@@ -271,7 +271,8 @@ private fun BoardCard(
     val gt = motion.glowTokens[c.uid]
     LaunchedEffect(gt) { if (gt != null) { glow.snapTo(1f); glow.animateTo(0f, tween(900)) } }
     val zoneGlow = gt?.second
-    val scan = if (shownUp) Store.scans[c.id] else null
+    val scan = if (shownUp) Store.scan(c.id) else null
+    val back = if (!shownUp) Store.scan("back") else null
     val width = if (scans) (if (narrow) 80.dp else 96.dp) else Dp.Unspecified
     val ring = when { isTarget -> K.tgt; isSrc -> K.zone(src!!.zone); glow.value > 0f -> K.zone(zoneGlow ?: "middle").copy(alpha = glow.value); else -> Color.Transparent }
     val dragging = false
@@ -299,7 +300,8 @@ private fun BoardCard(
                 )
             },
     ) {
-        if (scan != null) ScanCard(g, c, covered, tiny || (covered && s.players[p].lines[l].size > 5), scan, isSrc, src, zoneGlow, glow.value)
+        if (back != null) BackCard(g, p, l, c, covered, tiny || (covered && s.players[p].lines[l].size > 5), back)
+        else if (scan != null) ScanCard(g, c, covered, tiny || (covered && s.players[p].lines[l].size > 5), scan, isSrc, src, zoneGlow, glow.value)
         else DrawnCard(g, p, l, c, shownUp, covered, tiny, isSrc, src)
     }
     if (dragging) Spacer(Modifier)
@@ -331,6 +333,22 @@ private fun ScanCard(g: GameController, c: C, covered: Boolean, tiny: Boolean, s
             Image(scan, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             ZoneOverlays(zones, if (isSrc) src?.zone else null, zoneGlow, glow, maxHeight)
         }
+    }
+}
+
+// Face-down card: the real card back (its printed 2 is the usual value); a badge shows the real value
+// when it differs (Darkness 2), and your own face-down cards show which card they are.
+@Composable
+private fun BackCard(g: GameController, p: Int, l: Int, c: C, covered: Boolean, tiny: Boolean, back: androidx.compose.ui.graphics.ImageBitmap) {
+    g.version
+    val v = g.s.cardValue(p, l, c)
+    val part = if (covered) (if (tiny) 0.2f else 0.3f) else 1f
+    BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(744f / (1039f * part)).background(Color.Black)) {
+        val full = maxWidth * (1039f / 744f)
+        Image(back, null, Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height(full), contentScale = ContentScale.FillWidth, alignment = Alignment.TopCenter)
+        if (v != 2) Badge("= $v", K.hot, Modifier.align(Alignment.TopStart).padding(4.dp))
+        if (p == g.me) Text("↓ " + Cards.name(c.id), Modifier.align(if (covered) Alignment.BottomEnd else Alignment.BottomCenter).padding(3.dp)
+            .clip(RoundedCornerShape(4.dp)).background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 4.dp, vertical = 1.dp), color = K.ink, fontSize = 9.sp, maxLines = 1)
     }
 }
 
@@ -429,13 +447,13 @@ private fun ProtoCell(g: GameController, motion: Motion, l: Int, modifier: Modif
     val tk = motion.compileFlash[l]
     LaunchedEffect(tk) { if (tk != null) { flash.snapTo(1f); flash.animateTo(0f, tween(1000)) } }
     Column(modifier.padding(vertical = 3.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        ProtoChip(po.name, po.compiled, flash.value)
+        ProtoChip(po.name, po.compiled, flash.value, g)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             Total(a, K.op, a > b, a >= 10 && a > b)
             Text("  L${l + 1}  ", color = K.dim, fontSize = 11.sp)
             Total(b, K.me, b > a, b >= 10 && b > a)
         }
-        ProtoChip(pm.name, pm.compiled, flash.value)
+        ProtoChip(pm.name, pm.compiled, flash.value, g)
     }
 }
 
@@ -449,8 +467,40 @@ private fun Total(v: Int, color: Color, lead: Boolean, hot: Boolean) {
 }
 
 @Composable
-private fun ProtoChip(name: String, compiled: Boolean, flash: Float) {
+private fun ProtoChip(name: String, compiled: Boolean, flash: Float, g: GameController) {
     val c = K.pc(name)
+    val face = Store.protocolScan(name)
+    val side = Store.compiledScan(name)
+    if (face != null) {
+        // the protocol card itself: normal side, turned over to the COMPILED side when compiled
+        var shown by remember(name) { mutableStateOf(compiled) }
+        val rot = remember(name) { Animatable(0f) }
+        LaunchedEffect(compiled) {
+            if (compiled != shown) {
+                rot.snapTo(0f); rot.animateTo(90f, tween(260)); shown = compiled; rot.snapTo(-90f); rot.animateTo(0f, tween(260))
+            }
+        }
+        var zoom by remember { mutableStateOf(false) }
+        val img = if (shown && side != null) side else face
+        Box(
+            Modifier.fillMaxWidth().height(36.dp).graphicsLayer { rotationX = rot.value; cameraDistance = 12f * density }
+                .clip(RoundedCornerShape(8.dp)).background(Color.Black)
+                .border(if (flash > 0f) 2.dp else 1.dp, if (flash > 0f) K.hot.copy(alpha = flash) else if (shown) c else K.line, RoundedCornerShape(8.dp))
+                .clickable { zoom = true },
+        ) {
+            Image(img, name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+                alignment = androidx.compose.ui.BiasAlignment(0f, if (shown && side != null) 0.28f else -0.06f))
+            if (flash > 0f) Box(Modifier.fillMaxSize().background(K.hot.copy(alpha = 0.35f * flash)))
+            if (shown && side == null) Text("✓", Modifier.align(Alignment.CenterEnd).padding(end = 6.dp), color = c, fontSize = 14.sp)
+        }
+        if (zoom) androidx.compose.ui.window.Dialog(onDismissRequest = { zoom = false }) {
+            Column(Modifier.clickable { zoom = false }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Image(face, name, Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.FillWidth)
+                if (side != null) Image(side, "$name compiled", Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).alpha(if (shown) 1f else 0.6f), contentScale = ContentScale.FillWidth)
+            }
+        }
+        return
+    }
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
             .background(if (compiled) c.copy(alpha = 0.25f) else K.bg3)
@@ -528,7 +578,7 @@ private fun HandArea(g: GameController, ui: UiState, motion: Motion, horizontal:
         if (hand.isEmpty()) Text("No cards in hand", Modifier.padding(12.dp), color = K.dim)
         if (horizontal) {
             Row(Modifier.fillMaxSize().horizontalScroll(scroll).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
-                for (c in hand) key(c.uid) { HandCard(g, ui, motion, c, horizontal, Modifier.width(if (Store.scans[c.id] != null) 116.dp else 118.dp), answer) }
+                for (c in hand) key(c.uid) { HandCard(g, ui, motion, c, horizontal, Modifier.width(if (Store.scan(c.id) != null) 116.dp else 118.dp), answer) }
             }
         } else {
             Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -554,7 +604,7 @@ private fun HandCard(g: GameController, ui: UiState, motion: Motion, c: C, horiz
     val move = motion.moves[c.uid]
     val slop = LocalViewConfiguration.current.touchSlop
     var myRect by remember { mutableStateOf(Rect.Zero) }
-    val scan = Store.scans[c.id]
+    val scan = Store.scan(c.id)
     Box(
         modifier
             .then(if (scan != null) Modifier.aspectRatio(750f / 1050f) else Modifier.height(160.dp))
@@ -631,7 +681,7 @@ private fun HandCard(g: GameController, ui: UiState, motion: Motion, c: C, horiz
 
 @Composable
 fun HandFace(c: C) {
-    val scan = Store.scans[c.id]
+    val scan = Store.scan(c.id)
     if (scan != null) { Image(scan, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop); return }
     val d = c.def
     val t = Store.textOf(c.id)
@@ -706,7 +756,7 @@ private fun FxLayer(motion: Motion, me: Int) {
 
 @Composable
 private fun GhostFace(snap: Motion.Snap) {
-    val scan = if (snap.up) Store.scans[snap.id] else null
+    val scan = if (snap.up) Store.scan(snap.id) else Store.scan("back")
     Box(Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)).background(K.bg3)) {
         if (scan != null) Image(scan, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
         else {
@@ -775,7 +825,7 @@ fun ZoomCard(id: String, inHand: Boolean, up: Boolean, covered: Boolean, foot: S
         "middle" to if (inHand) "when played face-up" else if (!up) "off · face-down" else if (covered) "covered" else "on play, flip or uncover",
         "bottom" to if (inHand) "while uncovered" else if (!up) "off · face-down" else if (covered) "off · covered" else "active",
     )
-    val scan = Store.scans[id]
+    val scan = Store.scan(id)
     Column(Modifier.widthIn(max = 330.dp)) {
         if (scan != null) {
             BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(750f / 1050f).clip(RoundedCornerShape(12.dp)).background(Color.Black)) {

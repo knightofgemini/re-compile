@@ -12,11 +12,6 @@ import java.net.URL
 
 object Importers {
     const val TEXTS_URL = "https://ryanascherr.github.io/compile/script.js"
-    private fun sheetUrl(p: String) =
-        "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/$p/CommandSheet.png"
-    private fun protocolUrl(p: String) =
-        "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/$p/A.png"
-    private val SHEET_VALUES = mapOf("Gravity" to listOf(0, 1, 2, 4, 5, 6), "Metal" to listOf(0, 1, 2, 3, 5, 6))
 
     class Cell(val index: Int, val id: String)
     class Sheet(val url: String, val cols: Int, val rows: Int, val cells: MutableList<Cell>)
@@ -67,12 +62,29 @@ object Importers {
     suspend fun downloadTexts(): Map<String, CardText> = withContext(Dispatchers.IO) { parseTexts(String(httpBytes(TEXTS_URL))) }
 
     // ---------- card scans ----------
-    fun defaultSheets(): List<Sheet> = Cards.protocols.flatMap { p ->
-        val vals = SHEET_VALUES[p] ?: listOf(0, 1, 2, 3, 4, 5)
-        listOf(
-            Sheet(sheetUrl(p), 3, 2, vals.mapIndexed { i, v -> Cell(i, p.lowercase() + "-" + v) }.toMutableList()),
-            Sheet(protocolUrl(p), 1, 1, mutableListOf(Cell(0, Store.protocolKey(p)))),
-        )
+    // Addresses of every image of the Tabletop Simulator mod (assets/scans.json): command cards of all sets,
+    // both sides of every protocol card, the card back and the Control component. Only addresses are in the app.
+    private var manifest: List<Sheet>? = null
+    fun allSheets(ctx: android.content.Context): List<Sheet> {
+        manifest?.let { return it }
+        val j = JSONObject(ctx.assets.open("scans.json").use { String(it.readBytes()) })
+        val arr = j.getJSONArray("sheets")
+        val out = ArrayList<Sheet>()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            val cells = o.getJSONArray("cells")
+            out.add(Sheet(o.getString("url"), o.getInt("cols"), o.getInt("rows"),
+                (0 until cells.length()).map { k -> cells.getJSONObject(k).let { Cell(it.getInt("i"), it.getString("id")) } }.toMutableList()))
+        }
+        manifest = out
+        return out
+    }
+    fun main1Ids(): Set<String> = (Cards.list.map { it.id } + Cards.protocols.flatMap { listOf(Store.protocolKey(it), Store.compiledKey(it)) } +
+        listOf("back", "control", "control-back")).toSet()
+
+    fun main1Sheets(ctx: android.content.Context): List<Sheet> {
+        val ids = main1Ids()
+        return allSheets(ctx).mapNotNull { sh -> sh.cells.filter { it.id in ids }.takeIf { it.isNotEmpty() }?.let { Sheet(sh.url, sh.cols, sh.rows, it.toMutableList()) } }
     }
 
     fun sheetsFromTTS(text: String): List<Sheet> {
@@ -89,53 +101,71 @@ object Importers {
         }
         walk(JSONObject(text))
         val sheets = LinkedHashMap<String, Sheet>()
+        fun add(url: String, cols: Int, rows: Int, index: Int, id: String) {
+            if (url.isEmpty()) return
+            val sh = sheets.getOrPut(url) { Sheet(url, cols, rows, ArrayList()) }
+            if (sh.cells.none { it.id == id }) sh.cells.add(Cell(index, id))
+        }
         for (c in cards) {
-            val proto = Cards.protocols.firstOrNull { it.equals(c.optString("Nickname").trim(), true) } ?: continue
+            val nick = c.optString("Nickname").trim()
+            if (nick.isEmpty()) continue
             val tags = c.optJSONArray("Tags")
             val tagList = if (tags == null) emptyList() else (0 until tags.length()).map { tags.optString(it) }
-            val id = if ("Protocol" in tagList) Store.protocolKey(proto) else {
-                val v = c.optString("Description").trim().toIntOrNull() ?: continue
-                if (tags != null && "Card" !in tagList) continue
-                proto.lowercase() + "-" + v
-            }
-            if (Cards.byId[id] == null && !id.startsWith("protocol-")) continue
+            val desc = c.optString("Description").trim()
             val cardId = c.optInt("CardID")
             val decks = c.getJSONObject("CustomDeck")
             val deck = decks.optJSONObject((cardId / 100).toString()) ?: decks.optJSONObject(decks.keys().next()) ?: continue
-            val url = deck.optString("FaceURL")
-            if (url.isEmpty()) continue
-            val sh = sheets.getOrPut(url) { Sheet(url, deck.optInt("NumWidth", 1), deck.optInt("NumHeight", 1), ArrayList()) }
-            if (sh.cells.none { it.id == id }) sh.cells.add(Cell(cardId % 100, id))
+            val face = deck.optString("FaceURL")
+            val back = deck.optString("BackURL")
+            val cols = deck.optInt("NumWidth", 1)
+            val rows = deck.optInt("NumHeight", 1)
+            val p = nick.lowercase()
+            when {
+                nick == "Control Component" -> { add(face, cols, rows, cardId % 100, "control"); add(back, 1, 1, 0, "control-back") }
+                "Protocol" in tagList || (tagList.isEmpty() && desc.isEmpty()) -> { add(face, cols, rows, cardId % 100, "protocol-$p"); add(back, 1, 1, 0, "protocol-$p-compiled") }
+                else -> {
+                    val v = desc.toIntOrNull() ?: continue
+                    add(face, cols, rows, cardId % 100, "$p-$v")
+                    if (back.contains("Cardback")) add(back, 1, 1, 0, "back")
+                }
+            }
         }
-        if (sheets.isEmpty()) throw IllegalArgumentException("No Main 1 cards found in this file.")
+        if (sheets.isEmpty()) throw IllegalArgumentException("No Compile cards found in this file.")
         return sheets.values.toList()
     }
 
+    // Downloads the sheets and cuts them into cards; images already on the phone are skipped,
+    // so an interrupted download continues where it stopped.
     suspend fun importSheets(sheets: List<Sheet>, progress: (Float) -> Unit): Int = withContext(Dispatchers.IO) {
         var n = 0
         sheets.forEachIndexed { k, sh ->
-            val bytes = httpBytes(sh.url)
-            val src = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw IllegalStateException("Image not readable: " + sh.url.substringAfterLast('/'))
-            val cw = src.width / sh.cols
-            val ch = src.height / sh.rows
-            val w = 375
-            val h = w * ch / cw
-            for (cell in sh.cells) {
-                val x = (cell.index % sh.cols) * cw
-                val y = (cell.index / sh.cols) * ch
-                var part = Bitmap.createBitmap(src, x, y, cw, ch)
-                if (cell.id.startsWith("protocol-")) {
-                    // protocol cards lie sideways: turn them so the name reads horizontally
-                    val m = android.graphics.Matrix().apply { postRotate(-90f) }
-                    part = Bitmap.createBitmap(part, 0, 0, part.width, part.height, m, true)
+            val todo = sh.cells.filter { Store.have[it.id] != true }
+            if (todo.isNotEmpty()) {
+                val bytes = httpBytes(sh.url)
+                val dec = android.graphics.BitmapRegionDecoder.newInstance(bytes, 0, bytes.size, false)
+                    ?: throw IllegalStateException("Image not readable: " + sh.url.substringAfterLast('/'))
+                val cw = dec.width / sh.cols
+                val ch = dec.height / sh.rows
+                for (cell in todo) {
+                    val x = (cell.index % sh.cols) * cw
+                    val y = (cell.index / sh.cols) * ch
+                    if (y + ch > dec.height) continue
+                    val opts = BitmapFactory.Options().apply { inSampleSize = if (cw >= 700) 2 else 1 }
+                    var part = dec.decodeRegion(android.graphics.Rect(x, y, x + cw, y + ch), opts) ?: continue
+                    val isProtocol = cell.id.startsWith("protocol-") || cell.id.startsWith("control")
+                    if (isProtocol && part.height > part.width) {
+                        // protocol cards lie sideways: turn them so the name reads horizontally
+                        val m = android.graphics.Matrix().apply { postRotate(-90f) }
+                        part = Bitmap.createBitmap(part, 0, 0, part.width, part.height, m, true)
+                    }
+                    val w = if (isProtocol) 480 else 375
+                    val small = Bitmap.createScaledBitmap(part, w, maxOf(1, w * part.height / part.width), true)
+                    withContext(Dispatchers.Main) { Store.saveScan(cell.id, small) }
+                    if (part !== small) part.recycle()
+                    n++
                 }
-                val small = if (cell.id.startsWith("protocol-")) Bitmap.createScaledBitmap(part, 480, 480 * part.height / part.width, true)
-                    else Bitmap.createScaledBitmap(part, w, h, true)
-                withContext(Dispatchers.Main) { Store.saveScan(cell.id, small) }
-                if (part !== small) part.recycle()
-                n++
+                dec.recycle()
             }
-            src.recycle()
             withContext(Dispatchers.Main) { progress((k + 1f) / sheets.size) }
         }
         n

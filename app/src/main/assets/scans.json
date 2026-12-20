@@ -1,0 +1,2183 @@
+{
+"source": "Tabletop Simulator mod 'Compile: Complete Edition [Scripted]' (image addresses only)",
+"protocols": [
+"Ambush",
+"Apathy",
+"Assimilation",
+"Chaos",
+"Clarity",
+"Corruption",
+"Courage",
+"Darkness",
+"Death",
+"Diversity",
+"Envy",
+"Fear",
+"Fire",
+"Flexible",
+"Fulcrum",
+"Gluttony",
+"Gravity",
+"Greed",
+"Hate",
+"Ice",
+"Inert",
+"Life",
+"Light",
+"Love",
+"Luck",
+"Lust",
+"Metal",
+"Mirror",
+"Momentum",
+"Nova",
+"Overwhelm",
+"Peace",
+"Plague",
+"Pride",
+"Psychic",
+"Rigid",
+"Sloth",
+"Smoke",
+"Speed",
+"Spirit",
+"Time",
+"Unity",
+"War",
+"Water",
+"Wrath"
+],
+"sheets": [
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/11654736570326589180/72868D792E91B62C09B712E0ED8DD40099A3F485/",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "control"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/10142429114275439352/4FABD3AAAD9504543CB182D252D17F35CC3AE9BA/",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "control-back"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/Spirit/CommandSheet.png",
+"cols": 3,
+"rows": 2,
+"cells": [
+{
+"i": 5,
+"id": "spirit-5"
+},
+{
+"i": 4,
+"id": "spirit-4"
+},
+{
+"i": 3,
+"id": "spirit-3"
+},
+{
+"i": 2,
+"id": "spirit-2"
+},
+{
+"i": 1,
+"id": "spirit-1"
+},
+{
+"i": 0,
+"id": "spirit-0"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/Spirit/A.png",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-spirit"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/Spirit/B.png",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-spirit-compiled"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Aux%201/Love/CommandSheet.png",
+"cols": 3,
+"rows": 2,
+"cells": [
+{
+"i": 5,
+"id": "love-6"
+},
+{
+"i": 4,
+"id": "love-5"
+},
+{
+"i": 3,
+"id": "love-4"
+},
+{
+"i": 2,
+"id": "love-3"
+},
+{
+"i": 1,
+"id": "love-2"
+},
+{
+"i": 0,
+"id": "love-1"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Aux%201/Love/A.png",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-love"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Aux%201/Love/B.png",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-love-compiled"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Aux%201/Hate/CommandSheet.png",
+"cols": 3,
+"rows": 2,
+"cells": [
+{
+"i": 5,
+"id": "hate-5"
+},
+{
+"i": 4,
+"id": "hate-4"
+},
+{
+"i": 3,
+"id": "hate-3"
+},
+{
+"i": 2,
+"id": "hate-2"
+},
+{
+"i": 1,
+"id": "hate-1"
+},
+{
+"i": 0,
+"id": "hate-0"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Aux%201/Hate/A.png",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-hate"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Aux%201/Hate/B.png",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-hate-compiled"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Aux%201/Apathy/CommandSheet.png",
+"cols": 3,
+"rows": 2,
+"cells": [
+{
+"i": 5,
+"id": "apathy-5"
+},
+{
+"i": 4,
+"id": "apathy-4"
+},
+{
+"i": 3,
+"id": "apathy-3"
+},
+{
+"i": 2,
+"id": "apathy-2"
+},
+{
+"i": 1,
+"id": "apathy-1"
+},
+{
+"i": 0,
+"id": "apathy-0"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Aux%201/Apathy/A.png",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-apathy"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Aux%201/Apathy/B.png",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-apathy-compiled"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/Speed/CommandSheet.png",
+"cols": 3,
+"rows": 2,
+"cells": [
+{
+"i": 5,
+"id": "speed-5"
+},
+{
+"i": 4,
+"id": "speed-4"
+},
+{
+"i": 3,
+"id": "speed-3"
+},
+{
+"i": 2,
+"id": "speed-2"
+},
+{
+"i": 1,
+"id": "speed-1"
+},
+{
+"i": 0,
+"id": "speed-0"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/Speed/A.png",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-speed"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/Speed/B.png",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-speed-compiled"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/Plague/CommandSheet.png",
+"cols": 3,
+"rows": 2,
+"cells": [
+{
+"i": 5,
+"id": "plague-5"
+},
+{
+"i": 4,
+"id": "plague-4"
+},
+{
+"i": 3,
+"id": "plague-3"
+},
+{
+"i": 2,
+"id": "plague-2"
+},
+{
+"i": 1,
+"id": "plague-1"
+},
+{
+"i": 0,
+"id": "plague-0"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/Plague/A.png",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-plague"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/Plague/B.png",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-plague-compiled"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/Metal/CommandSheet.png",
+"cols": 3,
+"rows": 2,
+"cells": [
+{
+"i": 5,
+"id": "metal-6"
+},
+{
+"i": 4,
+"id": "metal-5"
+},
+{
+"i": 3,
+"id": "metal-3"
+},
+{
+"i": 2,
+"id": "metal-2"
+},
+{
+"i": 1,
+"id": "metal-1"
+},
+{
+"i": 0,
+"id": "metal-0"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/Metal/A.png",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-metal"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/Metal/B.png",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-metal-compiled"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/Life/CommandSheet.png",
+"cols": 3,
+"rows": 2,
+"cells": [
+{
+"i": 5,
+"id": "life-5"
+},
+{
+"i": 4,
+"id": "life-4"
+},
+{
+"i": 3,
+"id": "life-3"
+},
+{
+"i": 2,
+"id": "life-2"
+},
+{
+"i": 1,
+"id": "life-1"
+},
+{
+"i": 0,
+"id": "life-0"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/Life/A.png",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-life"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/Life/B.png",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-life-compiled"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/Psychic/CommandSheet.png",
+"cols": 3,
+"rows": 2,
+"cells": [
+{
+"i": 5,
+"id": "psychic-5"
+},
+{
+"i": 4,
+"id": "psychic-4"
+},
+{
+"i": 3,
+"id": "psychic-3"
+},
+{
+"i": 2,
+"id": "psychic-2"
+},
+{
+"i": 1,
+"id": "psychic-1"
+},
+{
+"i": 0,
+"id": "psychic-0"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/Psychic/A.png",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-psychic"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/Psychic/B.png",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-psychic-compiled"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/Water/CommandSheet.png",
+"cols": 3,
+"rows": 2,
+"cells": [
+{
+"i": 5,
+"id": "water-5"
+},
+{
+"i": 4,
+"id": "water-4"
+},
+{
+"i": 3,
+"id": "water-3"
+},
+{
+"i": 2,
+"id": "water-2"
+},
+{
+"i": 1,
+"id": "water-1"
+},
+{
+"i": 0,
+"id": "water-0"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/Water/A.png",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-water"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/Water/B.png",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-water-compiled"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/Light/CommandSheet.png",
+"cols": 3,
+"rows": 2,
+"cells": [
+{
+"i": 5,
+"id": "light-5"
+},
+{
+"i": 4,
+"id": "light-4"
+},
+{
+"i": 3,
+"id": "light-3"
+},
+{
+"i": 2,
+"id": "light-2"
+},
+{
+"i": 1,
+"id": "light-1"
+},
+{
+"i": 0,
+"id": "light-0"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/Light/A.png",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-light"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/Light/B.png",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-light-compiled"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/Death/CommandSheet.png",
+"cols": 3,
+"rows": 2,
+"cells": [
+{
+"i": 5,
+"id": "death-5"
+},
+{
+"i": 4,
+"id": "death-4"
+},
+{
+"i": 3,
+"id": "death-3"
+},
+{
+"i": 2,
+"id": "death-2"
+},
+{
+"i": 1,
+"id": "death-1"
+},
+{
+"i": 0,
+"id": "death-0"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/Death/A.png",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-death"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/Death/B.png",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-death-compiled"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/Fire/CommandSheet.png",
+"cols": 3,
+"rows": 2,
+"cells": [
+{
+"i": 5,
+"id": "fire-5"
+},
+{
+"i": 4,
+"id": "fire-4"
+},
+{
+"i": 3,
+"id": "fire-3"
+},
+{
+"i": 2,
+"id": "fire-2"
+},
+{
+"i": 1,
+"id": "fire-1"
+},
+{
+"i": 0,
+"id": "fire-0"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/Fire/A.png",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-fire"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/Fire/B.png",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-fire-compiled"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/13367749889797930614/9A49743E835EC441BF72F05F02C500711F0863AB/",
+"cols": 3,
+"rows": 2,
+"cells": [
+{
+"i": 5,
+"id": "smoke-5"
+},
+{
+"i": 4,
+"id": "smoke-4"
+},
+{
+"i": 3,
+"id": "smoke-3"
+},
+{
+"i": 2,
+"id": "smoke-2"
+},
+{
+"i": 1,
+"id": "smoke-1"
+},
+{
+"i": 0,
+"id": "smoke-0"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/9672324378880671793/F2ED4C0A66A11D3D53A2DB931FF660F3EA2EEFD6/",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-smoke"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/15501803606749171220/3C35541F215E542F7811A2D5B57B831318308D28/",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-smoke-compiled"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/14976718987899444699/88AC2612C1F6774A6218F04E943235CB4D997C6C/",
+"cols": 3,
+"rows": 2,
+"cells": [
+{
+"i": 5,
+"id": "peace-6"
+},
+{
+"i": 4,
+"id": "peace-5"
+},
+{
+"i": 3,
+"id": "peace-4"
+},
+{
+"i": 2,
+"id": "peace-3"
+},
+{
+"i": 1,
+"id": "peace-2"
+},
+{
+"i": 0,
+"id": "peace-1"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/15721857796790320558/CC4861F8203225CEDE6AF0A49097939F129B625A/",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-peace"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/12368327832440852433/482CA0CF56B0DAA1EDCE23772D89458695DF2036/",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-peace-compiled"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/15642226546226763131/2A0774863C9F71686D32145D2D63A13F3640FAE8/",
+"cols": 3,
+"rows": 2,
+"cells": [
+{
+"i": 5,
+"id": "war-5"
+},
+{
+"i": 4,
+"id": "war-4"
+},
+{
+"i": 3,
+"id": "war-3"
+},
+{
+"i": 2,
+"id": "war-2"
+},
+{
+"i": 1,
+"id": "war-1"
+},
+{
+"i": 0,
+"id": "war-0"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/14666447798902676845/76FAB65C9A281EC8F9C3974CF8068EF85B19D9DD/",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-war"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/11034332170205893904/4E9B2CC9B71C1F46C6E06BCB419E31386ABA35EB/",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-war-compiled"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/16363323409545195098/DC15B092C4E1AE80C3A87EF0433E4A5A3EB7B5BC/",
+"cols": 3,
+"rows": 2,
+"cells": [
+{
+"i": 5,
+"id": "time-5"
+},
+{
+"i": 4,
+"id": "time-4"
+},
+{
+"i": 3,
+"id": "time-3"
+},
+{
+"i": 2,
+"id": "time-2"
+},
+{
+"i": 1,
+"id": "time-1"
+},
+{
+"i": 0,
+"id": "time-0"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/9727447373493825529/3DE6EF253DCD92D9379E900A5EF90141D6E8D70D/",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-time"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/11031259601872977644/7AEB4616169288FA757251C29912AF0D53C2E9A3/",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-time-compiled"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/Darkness/CommandSheet.png",
+"cols": 3,
+"rows": 2,
+"cells": [
+{
+"i": 5,
+"id": "darkness-5"
+},
+{
+"i": 4,
+"id": "darkness-4"
+},
+{
+"i": 3,
+"id": "darkness-3"
+},
+{
+"i": 2,
+"id": "darkness-2"
+},
+{
+"i": 1,
+"id": "darkness-1"
+},
+{
+"i": 0,
+"id": "darkness-0"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/Darkness/A.png",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-darkness"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/Darkness/B.png",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-darkness-compiled"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/Gravity/CommandSheet.png",
+"cols": 3,
+"rows": 2,
+"cells": [
+{
+"i": 5,
+"id": "gravity-6"
+},
+{
+"i": 4,
+"id": "gravity-5"
+},
+{
+"i": 3,
+"id": "gravity-4"
+},
+{
+"i": 2,
+"id": "gravity-2"
+},
+{
+"i": 1,
+"id": "gravity-1"
+},
+{
+"i": 0,
+"id": "gravity-0"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/Gravity/A.png",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-gravity"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Protocols/Official/Main%201/Gravity/B.png",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-gravity-compiled"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/13228485209977015287/2522B6BED6243128D04CB9E25E9157BC223F56F1/",
+"cols": 3,
+"rows": 2,
+"cells": [
+{
+"i": 5,
+"id": "mirror-5"
+},
+{
+"i": 4,
+"id": "mirror-4"
+},
+{
+"i": 3,
+"id": "mirror-3"
+},
+{
+"i": 2,
+"id": "mirror-2"
+},
+{
+"i": 1,
+"id": "mirror-1"
+},
+{
+"i": 0,
+"id": "mirror-0"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/17341434846827002962/BA578E1078EF757687B2C83B26A0E708B130A172/",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-mirror"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/17068931044337564150/B008FEBF54814A882F1784D8A3771DFE8F872F3C/",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-mirror-compiled"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/11812860559029870649/8644F572DD8DCE86E1B58EED27E7185BC7211D62/",
+"cols": 3,
+"rows": 2,
+"cells": [
+{
+"i": 5,
+"id": "ice-6"
+},
+{
+"i": 4,
+"id": "ice-5"
+},
+{
+"i": 3,
+"id": "ice-4"
+},
+{
+"i": 2,
+"id": "ice-3"
+},
+{
+"i": 1,
+"id": "ice-2"
+},
+{
+"i": 0,
+"id": "ice-1"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/16435089175415857993/2FC569487A8EC1A54E7B1865D518FA51288A0F3C/",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-ice"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/15604289520632200886/898411667A40D5CF8B5C4062FBEEE6004B825E2E/",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-ice-compiled"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/13480144153614171521/23F1420792615231DE3C06741EEF0B49F1E2BBC4/\r\n",
+"cols": 3,
+"rows": 2,
+"cells": [
+{
+"i": 5,
+"id": "fear-5"
+},
+{
+"i": 4,
+"id": "fear-4"
+},
+{
+"i": 3,
+"id": "fear-3"
+},
+{
+"i": 2,
+"id": "fear-2"
+},
+{
+"i": 1,
+"id": "fear-1"
+},
+{
+"i": 0,
+"id": "fear-0"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/15382927492071723663/E82CEA26CE9D32BC40B39058976C46CB4ADAE6C4/",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-fear"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/13561417922516324090/6718F7BF1B53DCE48B094EA0A92AA26FA291AEE8/",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-fear-compiled"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/10486060242859696250/B197874AF6808F4BDBA39BFAD9F3B2960C930C47/\r\n",
+"cols": 3,
+"rows": 2,
+"cells": [
+{
+"i": 5,
+"id": "courage-6"
+},
+{
+"i": 4,
+"id": "courage-5"
+},
+{
+"i": 3,
+"id": "courage-3"
+},
+{
+"i": 2,
+"id": "courage-2"
+},
+{
+"i": 1,
+"id": "courage-1"
+},
+{
+"i": 0,
+"id": "courage-0"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/12038350523986582175/791822B32ADF94DC23F64C5615FFD6B864DA24CE/",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-courage"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/17109504418999281485/CF56FE801181BC7D39C71A75EEC888135AC71E3A/",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-courage-compiled"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/9949272224772758209/78964EDFA1FDA9E88D15736F3A2174D0A6629397/",
+"cols": 3,
+"rows": 2,
+"cells": [
+{
+"i": 5,
+"id": "chaos-5"
+},
+{
+"i": 4,
+"id": "chaos-4"
+},
+{
+"i": 3,
+"id": "chaos-3"
+},
+{
+"i": 2,
+"id": "chaos-2"
+},
+{
+"i": 1,
+"id": "chaos-1"
+},
+{
+"i": 0,
+"id": "chaos-0"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/15739090202775770621/0C0254D662DADA09F5970D75FAC40797BE05764C/",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-chaos"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/13489393485756475657/D43212CE5901C52BF5C7E151A13AE1D4B5174563/",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-chaos-compiled"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/13577933377195865105/3029CB39D3D31C27CA37F757363F6C9BBC0BA2AF/",
+"cols": 3,
+"rows": 2,
+"cells": [
+{
+"i": 5,
+"id": "clarity-5"
+},
+{
+"i": 4,
+"id": "clarity-4"
+},
+{
+"i": 3,
+"id": "clarity-3"
+},
+{
+"i": 2,
+"id": "clarity-2"
+},
+{
+"i": 1,
+"id": "clarity-1"
+},
+{
+"i": 0,
+"id": "clarity-0"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/16447419730035473075/FA0BE69054C94D19061078281E6A90C70D9E6574/",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-clarity"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/17624838414945139161/3F8E354C50A3B46C1794F1B02724E4242B6C2F68/",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-clarity-compiled"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/17840661214728246311/3B78AB712B4CE33FB137FBCCBF592CB05E954321/",
+"cols": 3,
+"rows": 2,
+"cells": [
+{
+"i": 5,
+"id": "corruption-6"
+},
+{
+"i": 4,
+"id": "corruption-5"
+},
+{
+"i": 3,
+"id": "corruption-3"
+},
+{
+"i": 2,
+"id": "corruption-2"
+},
+{
+"i": 1,
+"id": "corruption-1"
+},
+{
+"i": 0,
+"id": "corruption-0"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/9517735380601382200/A65864DD89D00386E44109C5B5582E080808B645/",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-corruption"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/14103595892318552935/5A666AC612737AEE60F662AF1E6678128E5EA72C/",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-corruption-compiled"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/16083619722093879814/85511108F5EBE8D4E62CB4B6753A799F907DDF19/",
+"cols": 3,
+"rows": 2,
+"cells": [
+{
+"i": 5,
+"id": "luck-5"
+},
+{
+"i": 4,
+"id": "luck-4"
+},
+{
+"i": 3,
+"id": "luck-3"
+},
+{
+"i": 2,
+"id": "luck-2"
+},
+{
+"i": 1,
+"id": "luck-1"
+},
+{
+"i": 0,
+"id": "luck-0"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/16992614273333434475/BE55B5454A5BE32FA59EAAA2A339ED0F4F080DB5/",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-luck"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/13800014094781767559/F710E233B1AD06BD5B3000859C7F55324AD526A7/",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-luck-compiled"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/18187420209185405431/154FAA0351222C5F4512F97ADCFAF2824ED3D311/\r\n",
+"cols": 9,
+"rows": 2,
+"cells": [
+{
+"i": 3,
+"id": "diversity-0"
+},
+{
+"i": 4,
+"id": "diversity-1"
+},
+{
+"i": 5,
+"id": "diversity-3"
+},
+{
+"i": 12,
+"id": "diversity-4"
+},
+{
+"i": 13,
+"id": "diversity-5"
+},
+{
+"i": 6,
+"id": "unity-0"
+},
+{
+"i": 7,
+"id": "unity-1"
+},
+{
+"i": 8,
+"id": "unity-2"
+},
+{
+"i": 15,
+"id": "unity-3"
+},
+{
+"i": 16,
+"id": "unity-4"
+},
+{
+"i": 17,
+"id": "unity-5"
+},
+{
+"i": 0,
+"id": "assimilation-0"
+},
+{
+"i": 1,
+"id": "assimilation-1"
+},
+{
+"i": 2,
+"id": "assimilation-2"
+},
+{
+"i": 9,
+"id": "assimilation-4"
+},
+{
+"i": 10,
+"id": "assimilation-5"
+},
+{
+"i": 11,
+"id": "assimilation-6"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/18187420209185405431/154FAA0351222C5F4512F97ADCFAF2824ED3D311/",
+"cols": 9,
+"rows": 2,
+"cells": [
+{
+"i": 14,
+"id": "diversity-6"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/16603844251124630996/E27FCCB45D2E59FBD17BCE38D4CC32E19FB876DF/",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-diversity"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/16219918783588583975/F4D6C5064050DA0071AC039993FA5FCEA86372C6/",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-diversity-compiled"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/15882482053001582706/EE579F475D792F1BA270EB494E0DD7AD0E51CDDE/",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-unity"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/13753839431999056947/EA47790487E3D03A1C477618C5188A95BCC3DC2B/",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-unity-compiled"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/13062954429831494605/FE0947A16FD05870CB88C97D2570F6C092FA0EDF/",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-assimilation"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/11142301097236600382/97DA6D81F4D67087ABCAF56497A160AFDAA37BEC/",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-assimilation-compiled"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/11082575352391857217/AD15A947F6C3E3820C114D9A88B7C1D3394045BB/",
+"cols": 6,
+"rows": 7,
+"cells": [
+{
+"i": 5,
+"id": "envy-5"
+},
+{
+"i": 4,
+"id": "envy-4"
+},
+{
+"i": 3,
+"id": "envy-3"
+},
+{
+"i": 2,
+"id": "envy-2"
+},
+{
+"i": 1,
+"id": "envy-0"
+},
+{
+"i": 0,
+"id": "envy-1"
+},
+{
+"i": 8,
+"id": "pride-3"
+},
+{
+"i": 7,
+"id": "pride-2"
+},
+{
+"i": 6,
+"id": "pride-0"
+},
+{
+"i": 9,
+"id": "pride-4"
+},
+{
+"i": 10,
+"id": "pride-5"
+},
+{
+"i": 11,
+"id": "pride-6"
+},
+{
+"i": 12,
+"id": "lust-0"
+},
+{
+"i": 14,
+"id": "lust-6"
+},
+{
+"i": 13,
+"id": "lust-4"
+},
+{
+"i": 15,
+"id": "lust-3"
+},
+{
+"i": 16,
+"id": "lust-2"
+},
+{
+"i": 17,
+"id": "lust-5"
+},
+{
+"i": 24,
+"id": "ambush-1"
+},
+{
+"i": 29,
+"id": "ambush-5"
+},
+{
+"i": 25,
+"id": "ambush-0"
+},
+{
+"i": 26,
+"id": "ambush-2"
+},
+{
+"i": 27,
+"id": "ambush-3"
+},
+{
+"i": 28,
+"id": "ambush-4"
+},
+{
+"i": 20,
+"id": "overwhelm-3"
+},
+{
+"i": 19,
+"id": "overwhelm-2"
+},
+{
+"i": 18,
+"id": "overwhelm-1"
+},
+{
+"i": 21,
+"id": "overwhelm-4"
+},
+{
+"i": 22,
+"id": "overwhelm-5"
+},
+{
+"i": 23,
+"id": "overwhelm-6"
+},
+{
+"i": 41,
+"id": "gluttony-5"
+},
+{
+"i": 40,
+"id": "gluttony-4"
+},
+{
+"i": 38,
+"id": "gluttony-2"
+},
+{
+"i": 37,
+"id": "gluttony-0"
+},
+{
+"i": 36,
+"id": "gluttony-1"
+},
+{
+"i": 39,
+"id": "gluttony-3"
+},
+{
+"i": 31,
+"id": "fulcrum-1"
+},
+{
+"i": 35,
+"id": "fulcrum-5"
+},
+{
+"i": 30,
+"id": "fulcrum-2"
+},
+{
+"i": 34,
+"id": "fulcrum-4"
+},
+{
+"i": 33,
+"id": "fulcrum-3"
+},
+{
+"i": 32,
+"id": "fulcrum-0"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/15742064492252944627/2BDE8A5D30117F494EC2E5CF1C0CBE6EFE193091/",
+"cols": 3,
+"rows": 5,
+"cells": [
+{
+"i": 4,
+"id": "protocol-envy"
+},
+{
+"i": 0,
+"id": "protocol-pride"
+},
+{
+"i": 13,
+"id": "protocol-lust"
+},
+{
+"i": 3,
+"id": "protocol-ambush"
+},
+{
+"i": 9,
+"id": "protocol-overwhelm"
+},
+{
+"i": 7,
+"id": "protocol-gluttony"
+},
+{
+"i": 14,
+"id": "protocol-flexible"
+},
+{
+"i": 6,
+"id": "protocol-fulcrum"
+},
+{
+"i": 12,
+"id": "protocol-momentum"
+},
+{
+"i": 2,
+"id": "protocol-wrath"
+},
+{
+"i": 1,
+"id": "protocol-nova"
+},
+{
+"i": 11,
+"id": "protocol-sloth"
+},
+{
+"i": 8,
+"id": "protocol-rigid"
+},
+{
+"i": 10,
+"id": "protocol-greed"
+},
+{
+"i": 5,
+"id": "protocol-inert"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/16705023461942226022/F0A32609FE5A5C238959950ACBF12AAEF42A929D/",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "protocol-envy-compiled"
+},
+{
+"i": 0,
+"id": "protocol-pride-compiled"
+},
+{
+"i": 0,
+"id": "protocol-lust-compiled"
+},
+{
+"i": 0,
+"id": "protocol-ambush-compiled"
+},
+{
+"i": 0,
+"id": "protocol-overwhelm-compiled"
+},
+{
+"i": 0,
+"id": "protocol-gluttony-compiled"
+},
+{
+"i": 0,
+"id": "protocol-flexible-compiled"
+},
+{
+"i": 0,
+"id": "protocol-fulcrum-compiled"
+},
+{
+"i": 0,
+"id": "protocol-momentum-compiled"
+},
+{
+"i": 0,
+"id": "protocol-wrath-compiled"
+},
+{
+"i": 0,
+"id": "protocol-nova-compiled"
+},
+{
+"i": 0,
+"id": "protocol-sloth-compiled"
+},
+{
+"i": 0,
+"id": "protocol-rigid-compiled"
+},
+{
+"i": 0,
+"id": "protocol-greed-compiled"
+},
+{
+"i": 0,
+"id": "protocol-inert-compiled"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/10595281119419362722/B264FEC515291A4239A0464978058FACB47A5ED3/",
+"cols": 6,
+"rows": 4,
+"cells": [
+{
+"i": 23,
+"id": "flexible-4"
+},
+{
+"i": 22,
+"id": "flexible-2"
+},
+{
+"i": 21,
+"id": "flexible-0"
+},
+{
+"i": 18,
+"id": "flexible-3"
+},
+{
+"i": 19,
+"id": "flexible-5"
+},
+{
+"i": 20,
+"id": "flexible-1"
+},
+{
+"i": 1,
+"id": "wrath-5"
+},
+{
+"i": 0,
+"id": "wrath-1"
+},
+{
+"i": 2,
+"id": "wrath-2"
+},
+{
+"i": 3,
+"id": "wrath-3"
+},
+{
+"i": 4,
+"id": "wrath-4"
+},
+{
+"i": 5,
+"id": "wrath-0"
+},
+{
+"i": 13,
+"id": "rigid-2"
+},
+{
+"i": 17,
+"id": "rigid-7"
+},
+{
+"i": 16,
+"id": "rigid-5"
+},
+{
+"i": 12,
+"id": "rigid-1"
+},
+{
+"i": 15,
+"id": "rigid-4"
+},
+{
+"i": 14,
+"id": "rigid-3"
+},
+{
+"i": 11,
+"id": "inert-5"
+},
+{
+"i": 6,
+"id": "inert-2"
+},
+{
+"i": 7,
+"id": "inert-0"
+},
+{
+"i": 8,
+"id": "inert-1"
+},
+{
+"i": 10,
+"id": "inert-4"
+},
+{
+"i": 9,
+"id": "inert-3"
+}
+]
+},
+{
+"url": "https://steamusercontent-a.akamaihd.net/ugc/11879835588854814866/DCD1463E7B10BA410AFAD0601969BA0EF11BC85D/",
+"cols": 6,
+"rows": 4,
+"cells": [
+{
+"i": 11,
+"id": "momentum-6"
+},
+{
+"i": 10,
+"id": "momentum-5"
+},
+{
+"i": 9,
+"id": "momentum-3"
+},
+{
+"i": 8,
+"id": "momentum-1"
+},
+{
+"i": 7,
+"id": "momentum-0"
+},
+{
+"i": 6,
+"id": "momentum-4"
+},
+{
+"i": 0,
+"id": "nova-1"
+},
+{
+"i": 1,
+"id": "nova-0"
+},
+{
+"i": 2,
+"id": "nova-2"
+},
+{
+"i": 3,
+"id": "nova-3"
+},
+{
+"i": 4,
+"id": "nova-4"
+},
+{
+"i": 5,
+"id": "nova-5"
+},
+{
+"i": 18,
+"id": "sloth-0"
+},
+{
+"i": 19,
+"id": "sloth-1"
+},
+{
+"i": 20,
+"id": "sloth-2"
+},
+{
+"i": 21,
+"id": "sloth-3"
+},
+{
+"i": 22,
+"id": "sloth-4"
+},
+{
+"i": 23,
+"id": "sloth-5"
+},
+{
+"i": 13,
+"id": "greed-3"
+},
+{
+"i": 12,
+"id": "greed-1"
+},
+{
+"i": 17,
+"id": "greed-5"
+},
+{
+"i": 16,
+"id": "greed-4"
+},
+{
+"i": 15,
+"id": "greed-0"
+},
+{
+"i": 14,
+"id": "greed-2"
+}
+]
+},
+{
+"url": "https://raw.githubusercontent.com/NZ3R0K/TabletopSimulator_Compile/refs/heads/main/Assets/Cards/Cardback.jpg",
+"cols": 1,
+"rows": 1,
+"cells": [
+{
+"i": 0,
+"id": "back"
+}
+]
+}
+]
+}
