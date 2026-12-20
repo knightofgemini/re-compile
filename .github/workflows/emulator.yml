@@ -42,8 +42,8 @@ jobs:
             adb shell settings put system accelerometer_rotation 0 ; adb shell settings put system user_rotation 1 ; sleep 4
             for i in 1 2 3; do adb exec-out screencap -p > shots/2$i-landscape.png ; sleep 7 ; done
             adb shell settings put system user_rotation 0 ; adb shell am force-stop io.github.knightofgemini.recompile ; sleep 2
-            adb shell am start -n io.github.knightofgemini.recompile/.MainActivity --es demo scans ; sleep 75 ; adb exec-out screencap -p > shots/31-draft-scans.png
-            sleep 20 ; for i in 1 2 3 4 5; do adb exec-out screencap -p > shots/4$i-game-scans.png ; sleep 9 ; done
+            adb shell am start -n io.github.knightofgemini.recompile/.MainActivity --es demo scans ; for i in 1 2 3 4 5 6 7 8; do sleep 10 ; adb exec-out screencap -p > shots/3$i-draft-scans.png ; done
+            sleep 10 ; for i in 1 2 3 4 5; do adb exec-out screencap -p > shots/4$i-game-scans.png ; sleep 9 ; done
             adb logcat -d -s AndroidRuntime:E > shots/crash.txt || true
       - uses: actions/upload-artifact@v4
         if: always()
