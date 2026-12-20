@@ -5,7 +5,7 @@
         <item name="android:statusBarColor">@color/bg</item>
         <item name="android:navigationBarColor">@color/bg2</item>
     </style>
-    <color name="bg">#FF0A0E13</color>
-    <color name="bg2">#FF121922</color>
-    <color name="me">#FF3FE0D0</color>
+    <color name="bg">#FF090A10</color>
+    <color name="bg2">#FF11121B</color>
+    <color name="me">#FF78E5E0</color>
 </resources>
