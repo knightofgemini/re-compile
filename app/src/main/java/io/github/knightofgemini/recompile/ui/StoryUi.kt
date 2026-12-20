@@ -302,8 +302,8 @@ fun RecapStrip(motion: Motion) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("LAST TURN", color = K.violet, fontFamily = K.disp, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
             Text("${story.oppName}'s turn · ${story.recap.size} step${if (story.recap.size == 1) "" else "s"}", Modifier.weight(1f), color = K.dim, fontSize = 12.sp, maxLines = 1)
-            Btn("▶ Replay", Modifier.height(36.dp)) { story.replay() }
-            Btn("✕", Modifier.size(44.dp, 36.dp)) { story.showRecap = false }
+            Btn("▶ Replay", compact = true) { story.replay() }
+            Btn("✕", Modifier.width(44.dp), compact = true) { story.showRecap = false }
         }
         val scroll = rememberScrollState()
         Row(Modifier.fillMaxWidth().horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

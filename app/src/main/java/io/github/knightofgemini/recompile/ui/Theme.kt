@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
@@ -124,21 +125,33 @@ fun rich(t: String): AnnotatedString = buildAnnotatedString {
     }
 }
 
+// Primary buttons are dark with a bright gradient frame and light text: a light filled button was drawn
+// as bare dark text on some phones (Samsung's forced dark mode darkens light fills).
+// compact = for small rows (recap strip): less vertical padding so the label isn't cut.
 @Composable
-fun Btn(text: String, modifier: Modifier = Modifier, primary: Boolean = false, on: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
-    val bgc = when { primary -> Brush.horizontalGradient(listOf(K.me, K.pearl, K.violet)); on -> Brush.horizontalGradient(listOf(K.me.copy(alpha = .16f), K.bg2)); else -> Brush.horizontalGradient(listOf(K.bg3, K.bg2)) }
-    val fg = when { primary -> K.dark; on -> K.me; else -> K.ink }
+fun Btn(text: String, modifier: Modifier = Modifier, primary: Boolean = false, on: Boolean = false, enabled: Boolean = true, compact: Boolean = false, onClick: () -> Unit) {
+    val bgc = when {
+        primary -> Brush.horizontalGradient(listOf(Color(0xFF173A3D), Color(0xFF25233F)))
+        on -> Brush.horizontalGradient(listOf(K.me.copy(alpha = .16f), K.bg2))
+        else -> Brush.horizontalGradient(listOf(K.bg3, K.bg2))
+    }
+    val frame = when {
+        primary -> Brush.horizontalGradient(listOf(K.me, K.pearl, K.violet))
+        on -> SolidColor(K.me)
+        else -> SolidColor(K.line)
+    }
+    val fg = when { primary -> K.pearl; on -> K.me; else -> K.ink }
     Box(
         modifier
-            .defaultMinSize(minHeight = 44.dp)
+            .defaultMinSize(minHeight = if (compact) 36.dp else 44.dp)
             .clip(K.shape)
             .background(bgc)
-            .border(BorderStroke(1.dp, if (primary) K.pearl else if (on) K.me else K.line), K.shape)
+            .border(if (primary) 2.dp else 1.dp, frame, K.shape)
             .alpha(if (enabled) 1f else 0.5f)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = if (compact) 4.dp else 10.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(text, color = fg, fontWeight = if (primary || on) FontWeight.Bold else FontWeight.Medium, fontSize = 15.sp, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    ) { Text(text, color = fg, fontWeight = if (primary || on) FontWeight.Bold else FontWeight.Medium, fontSize = 15.sp, lineHeight = 18.sp, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }
 
 @Composable

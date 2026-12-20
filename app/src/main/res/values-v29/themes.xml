@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The app is already dark: don't let the phone's forced dark mode recolour it (it hid light buttons). -->
+    <style name="Theme.Compile" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/bg2</item>
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+</resources>
