@@ -84,6 +84,7 @@ fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame:
     val me = g.me
     motion.me = me
     motion.screenScope = scope
+    motion.story.oppName = if (g.isOnline) "Opponent" else "AI"
     // new game step: reset choices and prepare animations
     LaunchedEffect(v) {
         ui.sel = null; ui.handSel.clear(); ui.preview = null
@@ -113,6 +114,8 @@ fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame:
                         InfoBar(g, top = false, motion)
                     }
                     Column(Modifier.width(310.dp).fillMaxHeight().spectralPanel(K.me, .06f)) {
+                        RecapStrip(motion)
+                        ChainList(motion)
                         Panel(g, ui, src) { answer(it) }
                         HandArea(g, ui, motion, horizontal = false, modifier = Modifier.weight(1f)) { answer(it) }
                     }
@@ -128,6 +131,7 @@ fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame:
                     InfoBar(g, top = false, motion)
                 }
                 Column(Modifier.width(if (wide) 280.dp else 240.dp).fillMaxHeight().spectralPanel(K.me, .06f)) {
+                    RecapStrip(motion)
                     Panel(g, ui, src) { answer(it) }
                     HandArea(g, ui, motion, horizontal = false, modifier = Modifier.weight(1f)) { answer(it) }
                 }
@@ -138,12 +142,14 @@ fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame:
                 InfoBar(g, top = true, motion)
                 Board(g, ui, motion, src, Modifier.weight(1f), scans = Store.hasScans, narrow = false, big = tablet) { answer(it) }
                 InfoBar(g, top = false, motion)
+                RecapStrip(motion)
                 Panel(g, ui, src) { answer(it) }
                 HandArea(g, ui, motion, horizontal = true, modifier = Modifier.height(if (tablet) 210.dp else if (Store.hasScans) 176.dp else 172.dp), big = tablet) { answer(it) }
             }
         }
         ui.preview?.let { id -> HandPreview(id, landscape, tablet) { ui.preview = null; ui.sel = null } }
         FxLayer(motion, me)
+        StoryLayer(motion, sideChain = tablet && landscape) { uid -> if (s.find(uid) != null) ui.zoom = uid }
         DragLayer(g, motion)
         ToastLayer(motion)
         ui.zoom?.let { uid -> ZoomOverlay(g, uid, null) { ui.zoom = null } }
@@ -245,7 +251,7 @@ private fun Board(g: GameController, ui: UiState, motion: Motion, src: io.github
     val dragLines: List<Int> = motion.drag?.let { d -> if (req is Req.PlayReq) req.plays.filter { it.uid == d.uid && it.up == ui.faceUp }.map { it.line }.distinct() else emptyList() } ?: emptyList()
     val lineReq = req as? Req.Line
     val tilt = Store.view3d
-    BoxWithConstraints(modifier) {
+    BoxWithConstraints(modifier.onGloballyPositioned { motion.boardRect = it.boundsInWindow() }) {
     // the cards take all the room the screen gives: as wide as a lane allows, and as tall as one side allows
     // with the longest stack on the table still fully visible (covered cards show their upper part)
     // the protocol cards in the middle keep their proportions: about a quarter of a lane's width tall
@@ -427,6 +433,7 @@ private fun BoardCard(
         else if (back != null) BackCard(g, p, l, c, covered, tiny || (covered && s.players[p].lines[l].size > 5), back)
         else if (scan != null) ScanCard(g, c, covered, tiny || (covered && s.players[p].lines[l].size > 5), scan, isSrc, src, zoneGlow, glow.value)
         else DrawnCard(g, p, l, c, shownUp, covered, tiny, isSrc, src)
+        StepMark(motion, c.uid)
     }
     if (dragging) Spacer(Modifier)
 }
@@ -1140,6 +1147,14 @@ private fun Sheets(g: GameController, ui: UiState, onMenu: () -> Unit, onNewGame
                         Seg(listOf("full" to "Full", "strip" to "Strip", "adaptive" to "Fit"), Store.cardStyle) { Store.saveCardStyle(it) }
                         Seg(listOf("native" to "Text", "line" to "Line", "tile" to "Tile"), Store.cardStyle) { Store.saveCardStyle(it) }
                     }
+                    Text("Card played / effect popup", color = K.dim, fontSize = 13.sp)
+                    Seg(listOf("banner" to "Banner", "bubble" to "Bubble", "off" to "Off"), Store.popupStyle) { Store.savePopupStyle(it) }
+                    Text("Effect chains (bar, step numbers, arrows)", color = K.dim, fontSize = 13.sp)
+                    Seg(listOf("on" to "Show", "off" to "Hide"), if (Store.chainTrail) "on" else "off") { Store.saveChainTrail(it == "on") }
+                    Text("Opponent's turn recap", color = K.dim, fontSize = 13.sp)
+                    Seg(listOf("on" to "Show", "off" to "Hide"), if (Store.turnRecap) "on" else "off") { Store.saveTurnRecap(it == "on") }
+                    Text("Effect speed", color = K.dim, fontSize = 13.sp)
+                    Seg(listOf("slow" to "Slow", "normal" to "Normal", "fast" to "Fast"), Store.fxSpeed) { Store.saveFxSpeed(it) }
                     Btn("Back to game", Modifier.fillMaxWidth()) { ui.sheet = null }
                     Btn("Main menu (keep game)", Modifier.fillMaxWidth()) { ui.sheet = null; onMenu() }
                 }

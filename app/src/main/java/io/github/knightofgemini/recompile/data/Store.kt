@@ -26,6 +26,10 @@ object Store {
     var cardStyle by mutableStateOf("native") // full | strip | adaptive | native | line | tile
     var orientation by mutableStateOf("auto") // auto | portrait | landscape
     var firstPref by mutableStateOf("r")      // 0 me | 1 opponent | r random
+    var popupStyle by mutableStateOf("banner") // banner | bubble | off: what a card played or an effect shows on screen
+    var chainTrail by mutableStateOf(true)     // chain bar, step numbers on cards and arrows to targets
+    var turnRecap by mutableStateOf(true)      // summary of the opponent's turn when yours starts
+    var fxSpeed by mutableStateOf("normal")    // fast | normal | slow: pause each time a card's text starts
     var originals by mutableStateOf<Map<String, CardText>?>(null)
     var officialErrata by mutableStateOf<Map<String, Map<String, String>>?>(null)
     var codexRevision by mutableStateOf<String?>(null)
@@ -38,6 +42,10 @@ object Store {
         cardStyle = prefs.getString("cardStyle", "native") ?: "native"
         orientation = prefs.getString("orientation", "auto") ?: "auto"
         firstPref = prefs.getString("first", "r") ?: "r"
+        popupStyle = prefs.getString("popupStyle", "banner") ?: "banner"
+        chainTrail = prefs.getBoolean("chainTrail", true)
+        turnRecap = prefs.getBoolean("turnRecap", true)
+        fxSpeed = prefs.getString("fxSpeed", "normal") ?: "normal"
         loadTexts()
         loadErrata()
         loadScans()
@@ -47,6 +55,11 @@ object Store {
     fun saveView3d(v: Boolean) { view3d = v; prefs.edit().putBoolean("view3d", v).apply() }
     fun saveControl(v: Boolean) { control = v; prefs.edit().putBoolean("control", v).apply() }
     fun saveOrientation(v: String) { orientation = v; prefs.edit().putString("orientation", v).apply() }
+    fun savePopupStyle(v: String) { popupStyle = v; prefs.edit().putString("popupStyle", v).apply() }
+    fun saveChainTrail(v: Boolean) { chainTrail = v; prefs.edit().putBoolean("chainTrail", v).apply() }
+    fun saveTurnRecap(v: Boolean) { turnRecap = v; prefs.edit().putBoolean("turnRecap", v).apply() }
+    fun saveFxSpeed(v: String) { fxSpeed = v; prefs.edit().putString("fxSpeed", v).apply() }
+    fun fxPauseMs() = when (fxSpeed) { "slow" -> 1100L; "fast" -> 0L; else -> 550L }
     fun saveFirst(v: String) { firstPref = v; prefs.edit().putString("first", v).apply() }
 
     // ---------- official errata (from the Compile Codex PDF) ----------

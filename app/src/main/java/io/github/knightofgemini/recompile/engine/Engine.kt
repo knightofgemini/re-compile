@@ -37,7 +37,10 @@ class P(
     )
 }
 
-class Ev(val id: Int, val t: String, val uid: Int = -1, val p: Int = -1, val l: Int = -1, val zone: String = "")
+// card/up: the card involved and whether its face is public; nest: how many effects were resolving
+// when it happened (0 = a player's own action); n: how many cards (draw, discard)
+class Ev(val id: Int, val t: String, val uid: Int = -1, val p: Int = -1, val l: Int = -1, val zone: String = "",
+         val card: String = "", val up: Boolean = false, val nest: Int = 0, val n: Int = 0, val by: Int = -1)
 data class Src(val uid: Int, val zone: String)
 data class Play(val uid: Int, val line: Int, val up: Boolean)
 data class Opt(val label: String, val value: Any?)
@@ -105,10 +108,13 @@ class S(
 
     fun who(p: Int) = names[p]
     fun log(m: String) { if (!silent) { log.add(m); if (log.size > 300) log.removeAt(0) } }
-    fun emit(t: String, uid: Int = -1, p: Int = -1, l: Int = -1, zone: String = "") {
+    fun emit(t: String, uid: Int = -1, p: Int = -1, l: Int = -1, zone: String = "", card: String? = null, up: Boolean? = null, n: Int = 0) {
         if (silent) return
         evId++
-        events.add(Ev(evId, t, uid, p, l, zone))
+        val f = if (uid >= 0 && (card == null || up == null)) find(uid) else null
+        val by = src.lastOrNull()?.let { if (t == "activate" && src.size >= 1) src.getOrNull(src.size - 2)?.uid ?: -1 else it.uid } ?: -1
+        events.add(Ev(evId, t, uid, if (p == -1 && f != null) f.p else p, if (l == -1 && f != null) f.l else l, zone,
+            card ?: f?.c?.id ?: "", up ?: f?.c?.up ?: false, src.size, n, by))
         if (events.size > 150) events.removeAt(0)
     }
 
@@ -205,11 +211,13 @@ class Fx(
 
 class Engine(val s: S, val ask: suspend (Req) -> Any?) {
     private fun src() = s.src.lastOrNull()
+    // the screen can slow chains down: called once each time a card's text starts resolving
+    var pace: (suspend () -> Unit)? = null
 
     suspend fun withSource(uid: Int, zone: String, block: suspend () -> Unit) {
         s.src.add(Src(uid, zone))
         s.emit("activate", uid = uid, zone = zone)
-        try { block() } finally { s.src.removeAt(s.src.size - 1) }
+        try { if (!s.silent) pace?.invoke(); block() } finally { s.src.removeAt(s.src.size - 1) }
     }
 
     // ---------- requests ----------
@@ -258,18 +266,20 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
 
     suspend fun deleteCard(uid: Int) {
         val r = take(uid) ?: return
+        val wasUp = r.c.up
         r.c.up = false
         s.players[r.c.owner].trash.add(r.c)
-        s.emit("delete", p = r.p, l = r.l)
+        s.emit("delete", uid = uid, p = r.p, l = r.l, card = r.c.id, up = wasUp)
         s.log("Deleted " + Cards.name(r.c.id) + ".")
         if (r.wasTop) afterUncover(r.p, r.l)
     }
 
     suspend fun returnCard(uid: Int) {
         val r = take(uid) ?: return
+        val wasUp = r.c.up
         r.c.up = false
         s.players[r.c.owner].hand.add(r.c)
-        s.emit("return", uid = r.c.uid, p = r.p, l = r.l)
+        s.emit("return", uid = r.c.uid, p = r.p, l = r.l, card = r.c.id, up = wasUp)
         s.log("Returned " + Cards.name(r.c.id) + " to " + s.who(r.c.owner) + "'s hand.")
         if (r.wasTop) afterUncover(r.p, r.l)
     }
@@ -337,7 +347,7 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
             if (refill(p)) { s.players[p].hand.add(s.players[p].deck.removeAt(s.players[p].deck.size - 1)); k++ }
         }
         if (k > 0) {
-            s.emit("draw", p = p)
+            s.emit("draw", p = p, n = k)
             s.log(s.who(p) + " drew " + k + (if (k == 1) " card." else " cards."))
             afterDraw(p)
         }
@@ -370,7 +380,7 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
             s.players[c.owner].trash.add(c)
             s.log(s.who(p) + " discarded " + Cards.name(c.id) + ".")
         }
-        s.emit("discard", p = p)
+        s.emit("discard", p = p, n = uids.size)
         val o = 1 - p
         for (uid in s.all { it.p == o && it.c.up && it.c.id == "plague-1" }) {
             if (s.find(uid) != null) withSource(uid, "top") { drawCards(o, 1) }
@@ -382,7 +392,7 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
         val r = take(uid) ?: return
         s.log("Shifted " + (if (r.c.up) Cards.name(r.c.id) else "a face-down card") + " to line " + (toLine + 1) + ".")
         placeCard(r.p, toLine, r.c)
-        s.emit("shift", uid = uid)
+        s.emit("shift", uid = uid, l = toLine)
         if (r.wasTop) afterUncover(r.p, r.l)
     }
 
@@ -436,7 +446,7 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
             if (dest == "hand") s.players[r.c.owner].hand.add(r.c) else s.players[r.c.owner].trash.add(r.c)
         }
         if (victims.isNotEmpty()) {
-            s.emit(if (dest == "hand") "return" else "delete", l = l)
+            s.emit(if (dest == "hand") "return" else "delete", l = l, n = victims.size)
             s.log((if (dest == "hand") "Returned " else "Deleted ") + victims.size + " card(s) in line " + (l + 1) + ".")
         }
         for (q in 0..1) {

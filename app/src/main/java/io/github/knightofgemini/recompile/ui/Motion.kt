@@ -58,13 +58,20 @@ class Motion {
     private var drawn = HashSet<Int>()
     var tick by mutableIntStateOf(0)
     var screenScope: CoroutineScope? = null
+    val story = Story()
+    var boardRect by mutableStateOf(Rect.Zero)
 
-    fun reset() { board.clear(); hand.clear(); prevBoard.clear(); prevHand.clear(); moves.clear(); ghosts.clear(); lastEv = 0; version = -1 }
+    fun rectOf(uid: Int): Rect? = board[uid]?.rect
+
+    fun reset() { story.reset(); resetMotion() }
+    private fun resetMotion() { board.clear(); hand.clear(); prevBoard.clear(); prevHand.clear(); moves.clear(); ghosts.clear(); lastEv = 0; version = -1 }
 
     // Called once per game step, before the new board is laid out.
     fun step(s: S, v: Int, scope: CoroutineScope, reduced: Boolean) {
         if (v == version) return
         version = v
+        story.me = me
+        story.feed(s)
         moves.clear()
         prevBoard = HashMap(board); prevHand = HashMap(hand)
         dragFrom?.let { prevHand[it.first] = it.second }
