@@ -57,7 +57,7 @@ class MainActivity : ComponentActivity() {
             "setup" -> screen = "setup"
             // downloads the scans, shows the draft for a while, then a demo game with the scans
             "scans" -> lifecycleScope.launch {
-                try { Importers.importSheets(Importers.defaultSheets()) { progress = it } } catch (_: Exception) {}
+                try { Importers.importSheets(Importers.main1Sheets(this@MainActivity)) { progress = it } } catch (_: Exception) {}
                 Store.saveFirst("0"); startAiDraft(false)
                 delay(40000)
                 val a = Cards.protocols.shuffled(); startGame(listOf(a.take(3), a.subList(3, 6)), 0, 777, true, 0, listOf("You", "AI"), null, auto = true)
@@ -94,7 +94,8 @@ class MainActivity : ComponentActivity() {
                 "online" -> OnlineLobby(onlineStatus, onlineRoom, online?.connected == true, onBack = { leaveScreen() }, onCreate = { createRoom() }, onJoin = { joinRoom(it) })
                 "texts" -> TextsAndImages(
                     onBack = { screen = "menu" }, imgMsg = imgMsg, txtMsg = txtMsg, progress = progress,
-                    onImgDownload = { importDefaultScans() },
+                    onImgDownload = { importDefaultScans(false) },
+                    onImgDownloadAll = { importDefaultScans(true) },
                     onImgFile = { pickTts.launch(arrayOf("application/json", "text/plain", "*/*")) },
                     onImgClear = { Store.clearScans(); imgMsg = Pair("Card images removed.", true) },
                     onTxtDownload = { downloadTexts() },
@@ -226,7 +227,7 @@ class MainActivity : ComponentActivity() {
     }
 
     // ---------- imports ----------
-    private fun importDefaultScans() = runImport { Importers.importSheets(Importers.defaultSheets()) { progress = it } }
+    private fun importDefaultScans(all: Boolean) = runImport { Importers.importSheets(if (all) Importers.allSheets(this) else Importers.main1Sheets(this)) { progress = it } }
 
     private fun importTts(uri: Uri) = runImport {
         val text = withContext(Dispatchers.IO) { contentResolver.openInputStream(uri)!!.use { String(it.readBytes()) } }
@@ -239,7 +240,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             try {
                 val n = block()
-                imgMsg = Pair("Done: $n card images saved on this phone.", true)
+                imgMsg = Pair(if (n == 0) "All these images were already on this phone." else "Done: $n images saved on this phone.", true)
             } catch (e: Exception) {
                 imgMsg = Pair("Import failed: " + (e.message ?: e.toString()), false)
             }

@@ -25,7 +25,6 @@ object Store {
     var orientation by mutableStateOf("auto") // auto | portrait | landscape
     var firstPref by mutableStateOf("r")      // 0 me | 1 opponent | r random
     var originals by mutableStateOf<Map<String, CardText>?>(null)
-    val scans = mutableStateMapOf<String, ImageBitmap>()
     var scanVersion by mutableIntStateOf(0)
 
     fun init(c: Context) {
@@ -67,27 +66,40 @@ object Store {
     }
 
     // ---------- scans ----------
+    // Images are kept as files and decoded only when shown (all sets together are ~360 images).
     fun protocolKey(p: String) = "protocol-" + p.lowercase()
-    val cardScanCount get() = Cards.list.count { scans.containsKey(it.id) }
-    fun protocolScan(p: String): ImageBitmap? = scans[protocolKey(p)]
+    fun compiledKey(p: String) = "protocol-" + p.lowercase() + "-compiled"
+    val have = mutableStateMapOf<String, Boolean>()
+    private val cache = LinkedHashMap<String, ImageBitmap>(64, 0.75f, true)
+    val cardScanCount get() = Cards.list.count { have.containsKey(it.id) }
+    val hasScans get() = cardScanCount > 0
+    val totalImages get() = have.size
+    fun protocolScan(p: String): ImageBitmap? = scan(protocolKey(p))
+    fun compiledScan(p: String): ImageBitmap? = scan(compiledKey(p))
     val scanDir get() = File(ctx.filesDir, "scans").apply { mkdirs() }
     private fun loadScans() {
-        for (id in Cards.list.map { it.id } + Cards.protocols.map { protocolKey(it) }) {
-            val f = File(scanDir, "$id.jpg")
-            if (f.exists()) decode(f)?.let { scans[id] = it }
-        }
+        scanDir.listFiles()?.forEach { f -> if (f.name.endsWith(".jpg")) have[f.name.removeSuffix(".jpg")] = true }
         scanVersion++
     }
-    private fun decode(f: File): ImageBitmap? = try { BitmapFactory.decodeFile(f.absolutePath)?.asImageBitmap() } catch (_: Exception) { null }
+    fun scan(id: String): ImageBitmap? {
+        if (have[id] != true) return null
+        cache[id]?.let { return it }
+        val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 }
+        val bmp = try { BitmapFactory.decodeFile(File(scanDir, "$id.jpg").absolutePath, opts)?.asImageBitmap() } catch (_: Exception) { null } ?: return null
+        cache[id] = bmp
+        if (cache.size > 140) cache.remove(cache.keys.first())
+        return bmp
+    }
     fun saveScan(id: String, bmp: Bitmap) {
         val f = File(scanDir, "$id.jpg")
         f.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 86, it) }
-        scans[id] = bmp.asImageBitmap()
+        cache.remove(id)
+        have[id] = true
         scanVersion++
     }
     fun clearScans() {
         scanDir.listFiles()?.forEach { it.delete() }
-        scans.clear()
+        cache.clear(); have.clear()
         scanVersion++
     }
 }

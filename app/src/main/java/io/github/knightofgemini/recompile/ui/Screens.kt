@@ -29,6 +29,9 @@ import io.github.knightofgemini.recompile.BuildConfig
 import io.github.knightofgemini.recompile.R
 import io.github.knightofgemini.recompile.data.Store
 import io.github.knightofgemini.recompile.engine.Cards
+import io.github.knightofgemini.recompile.data.Importers
+
+const val TOTAL_IMAGES = 363
 
 @Composable
 fun Page(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
@@ -100,7 +103,7 @@ private fun MenuActions(hasGame: Boolean, onResume: () -> Unit, onAi: () -> Unit
             Text("Screen", color = K.dim, fontSize = 12.sp)
             Seg(listOf("auto" to "Auto", "portrait" to "Portrait", "landscape" to "Landscape"), Store.orientation) { Store.saveOrientation(it) }
             Text(
-                (if (Store.scans.isNotEmpty()) "Card scans in use. " else "") + (if (Store.originals != null) "Original card texts loaded." else "Using built-in placeholder texts."),
+                (if (Store.hasScans) "Card scans in use. " else "") + (if (Store.originals != null) "Original card texts loaded." else "Using built-in placeholder texts."),
                 color = K.dim, fontSize = 12.sp,
             )
         }
@@ -265,19 +268,25 @@ fun Bar(progress: Float?) {
 @Composable
 fun TextsAndImages(
     onBack: () -> Unit, imgMsg: Pair<String, Boolean>?, txtMsg: Pair<String, Boolean>?, progress: Float?,
-    onImgDownload: () -> Unit, onImgFile: () -> Unit, onImgClear: () -> Unit, onTxtDownload: () -> Unit, onTxtFile: () -> Unit, onTxtClear: () -> Unit,
+    onImgDownload: () -> Unit, onImgDownloadAll: () -> Unit, onImgFile: () -> Unit, onImgClear: () -> Unit, onTxtDownload: () -> Unit, onTxtFile: () -> Unit, onTxtClear: () -> Unit,
 ) {
     Page("Card texts & images", onBack) {
         Text("Card images", color = K.me, fontFamily = K.disp, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         Section {
-            Text(if (Store.scans.isNotEmpty()) "Card scans in use for ${Store.cardScanCount} of 72 cards" + (if (Cards.protocols.all { Store.protocolScan(it) != null }) " and the 12 protocol cards." else ".") else "Cards are drawn by the app. Download the scans of the real cards below.",
-                color = if (Store.scans.isNotEmpty()) K.me else K.dim)
+            val v = Store.scanVersion
+            val main1 = Importers.main1Ids()
+            val m1 = main1.count { Store.have[it] == true }
+            Text(if (Store.hasScans) "Main 1 images on this phone: $m1 of ${main1.size} (cards, both sides of the protocols, card back, Control).\nAll images (every set): ${Store.totalImages} of $TOTAL_IMAGES."
+                else "Cards are drawn by the app. Download the scans of the real cards below.", color = if (Store.hasScans) K.me else K.dim)
+            if (v < 0) Text("")
             Bar(progress)
         }
         Section {
             Text("Download card images", color = K.ink, fontWeight = FontWeight.Bold)
-            Text("Downloads the scans of the 72 Main 1 cards and the 12 protocol cards used by the Tabletop Simulator mod and keeps them on this phone (about 80 MB to download, about 5 MB stored).", color = K.dim)
-            Btn("Download images", Modifier.fillMaxWidth(), primary = true, enabled = progress == null, onClick = onImgDownload)
+            Text("Scans from the Tabletop Simulator mod, kept on this phone. Images already downloaded are skipped, so you can stop and continue later.", color = K.dim)
+            Btn("Main 1 (about 90 MB)", Modifier.fillMaxWidth(), primary = true, enabled = progress == null, onClick = onImgDownload)
+            Btn("All sets: Main 1-3, Aux 1-3 (about 350 MB)", Modifier.fillMaxWidth(), enabled = progress == null, onClick = onImgDownloadAll)
+            Text("Better on Wi-Fi. The other sets are not playable yet: their images are ready for when they are added.", color = K.dim, fontSize = 12.sp)
         }
         Section {
             Text("Load a Tabletop Simulator mod", color = K.ink, fontWeight = FontWeight.Bold)
