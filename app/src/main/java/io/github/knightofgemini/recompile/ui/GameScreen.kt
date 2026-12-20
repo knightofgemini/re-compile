@@ -97,6 +97,7 @@ fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame:
     BoxWithConstraints(Modifier.fillMaxSize().prismBackdrop(quiet = true).onGloballyPositioned { motion.root = it.boundsInWindow().topLeft }) {
         val landscape = maxWidth > maxHeight
         val tablet = minOf(maxWidth, maxHeight) >= 600.dp
+        val wide = maxWidth > 900.dp
         val tick = motion.tick // read so the screen follows motion steps
         if (tablet && landscape) {
             // tablet in landscape: big board, a side column with the selected card and the log, the hand as a wide fan
@@ -123,7 +124,7 @@ fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame:
                     Board(g, ui, motion, src, Modifier.weight(1f), scans = Store.hasScans, narrow = true) { answer(it) }
                     InfoBar(g, top = false, motion)
                 }
-                Column(Modifier.width(if (maxWidth > 900.dp) 280.dp else 240.dp).fillMaxHeight().spectralPanel(K.me, .06f)) {
+                Column(Modifier.width(if (wide) 280.dp else 240.dp).fillMaxHeight().spectralPanel(K.me, .06f)) {
                     Panel(g, ui, src) { answer(it) }
                     HandArea(g, ui, motion, horizontal = false, modifier = Modifier.weight(1f)) { answer(it) }
                 }
