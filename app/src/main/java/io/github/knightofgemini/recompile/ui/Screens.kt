@@ -144,7 +144,7 @@ class DraftState(val first: Int, val me: Int) {
     val actions = ArrayList<String>()
     var onChange: (() -> Unit)? = null
     fun pick(p: Int, name: String) {
-        if (step >= 6 || turn != p || name in picks[0] || name in picks[1]) return
+        if (step >= 6 || turn != p || name !in Cards.protocols || name in picks[0] || name in picks[1]) return
         picks[p].add(name); step++
         if (step == 3 || step == 5) placing = p // second protocol of a pair
         actions.add("p:$p:$name"); onChange?.invoke()
