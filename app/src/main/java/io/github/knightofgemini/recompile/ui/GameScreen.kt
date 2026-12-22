@@ -71,6 +71,7 @@ private class UiState {
     var zoom by mutableStateOf<Int?>(null)      // board uid
     var zoomHand by mutableStateOf<String?>(null) // card id
     var preview by mutableStateOf<String?>(null)  // card id shown in the popup above the hand
+    var target by mutableStateOf<Int?>(null)      // board uid picked as target, waiting for a second tap or Confirm
     var sheet by mutableStateOf<String?>(null)  // menu | log | over | choice | reveal
     var panelTop by mutableStateOf(Float.NaN)    // top of the action panel (Confirm, Skip...), window px
     var rootBottom by mutableStateOf(Float.NaN)  // bottom of the game screen, window px
@@ -89,10 +90,11 @@ fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame:
     motion.story.oppName = if (g.isOnline) "Opponent" else "AI"
     // new game step: reset choices and prepare animations
     LaunchedEffect(v) {
-        ui.sel = null; ui.handSel.clear(); ui.preview = null
+        ui.sel = null; ui.handSel.clear(); ui.preview = null; ui.target = null
         if (req is Req.PlayReq) ui.faceUp = req.plays.any { it.up } || req.plays.isEmpty()
-        if (req is Req.Choice || req is Req.Reveal) { delay(300); ui.sheet = if (req is Req.Choice) "choice" else "reveal" }
-        else if (ui.sheet == "choice" || ui.sheet == "reveal") ui.sheet = null
+        // choices are answered in the panel, with the table in view; only a reveal opens a sheet
+        if (req is Req.Reveal) { delay(300); ui.sheet = "reveal" }
+        else if (ui.sheet == "reveal") ui.sheet = null
     }
     LaunchedEffect(g.finished) { if (g.finished) { delay(900); ui.sheet = "over" } }
     SideEffect { motion.step(s, v, scope, false) }
@@ -169,7 +171,8 @@ private fun Header(g: GameController, ui: UiState) {
     val s = g.s
     Row(Modifier.fillMaxWidth().spectralPanel(if (s.current == g.me) K.me else K.op, .13f).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Btn("☰", Modifier.width(48.dp)) { ui.sheet = "menu" }
-        val title = if (s.winner != null) "Game over" else "Turn ${s.turn} · " + if (s.current == g.me) "Your turn" else "Opponent's turn"
+        val title = if (g.outcome == io.github.knightofgemini.recompile.game.Outcome.INTERRUPTED) "Match interrupted"
+            else if (s.winner != null) "Game over" else "Turn ${s.turn} · " + if (s.current == g.me) "Your turn" else "Opponent's turn"
         Text(title, Modifier.weight(1f), color = if (s.winner == null && s.current == g.me) K.me else if (s.winner == null) K.op else K.ink,
             textAlign = TextAlign.Center, fontFamily = K.disp, fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Btn("Log", Modifier.width(64.dp)) { ui.sheet = "log" }
@@ -404,7 +407,8 @@ private fun BoardCard(
     val scan = if (shownUp) Store.scan(c.id) else null
     val back = if (!shownUp) Store.scan("back") else null
     val width = when { cardW != null -> if (scans) cardW else cardW * 1.25f; scans -> if (narrow) 80.dp else 96.dp; else -> Dp.Unspecified }
-    val ring = when { isTarget -> K.tgt; isSrc -> K.zone(src!!.zone); glow.value > 0f -> K.zone(zoneGlow ?: "middle").copy(alpha = glow.value); else -> Color.Transparent }
+    val picked = isTarget && ui.target == c.uid
+    val ring = when { picked -> K.hot; isTarget -> K.tgt; isSrc -> K.zone(src!!.zone); glow.value > 0f -> K.zone(zoneGlow ?: "middle").copy(alpha = glow.value); else -> Color.Transparent }
     val dragging = false
     Box(
         Modifier
@@ -422,11 +426,12 @@ private fun BoardCard(
                 cameraDistance = 12f * density
             }
             .then(if (Store.view3d && !covered) Modifier.shadow(6.dp, RoundedCornerShape(8.dp)) else Modifier)
-            .border(BorderStroke(if (ring == Color.Transparent) 0.dp else 2.dp, ring), RoundedCornerShape(8.dp))
+            .border(BorderStroke(if (ring == Color.Transparent) 0.dp else if (picked) 3.dp else 2.dp, ring), RoundedCornerShape(8.dp))
             .clip(RoundedCornerShape(8.dp))
-            .pointerInput(c.uid, isTarget) {
+            .pointerInput(c.uid, isTarget, ui.target) {
                 detectTapGestures(
-                    onTap = { if (isTarget) answer(c.uid) else if (!columnTap()) ui.zoom = c.uid },
+                    // a target needs two taps (or a tap and Confirm): a slip of the finger doesn't delete or flip the wrong card
+                    onTap = { if (isTarget) { if (ui.target == c.uid) answer(c.uid) else ui.target = c.uid } else if (!columnTap()) ui.zoom = c.uid },
                     onLongPress = { ui.zoom = c.uid },
                 )
             },
@@ -438,11 +443,20 @@ private fun BoardCard(
         else if (scan != null) ScanCard(g, c, covered, tiny || (covered && s.players[p].lines[l].size > 5), scan, isSrc, src, zoneGlow, glow.value)
         else DrawnCard(g, p, l, c, shownUp, covered, tiny, isSrc, src)
         StepMark(motion, c.uid)
+        if (picked) TargetTag((req as? Req.Card)?.action, Modifier.align(Alignment.TopCenter))
     }
     if (dragging) Spacer(Modifier)
 }
 
 private typealias Dp = androidx.compose.ui.unit.Dp
+
+// Label on the card picked as a target, saying what the second tap will do
+@Composable
+private fun TargetTag(action: String?, modifier: Modifier) {
+    val label = when (action) { "delete" -> "Delete?"; "flip" -> "Flip?"; "return" -> "Return?"; "shift" -> "Shift?"; "reveal" -> "Reveal?"; else -> "This one?" }
+    Text(label, modifier.padding(top = 3.dp).clip(RoundedCornerShape(6.dp)).background(K.bg.copy(alpha = 0.9f)).border(1.dp, K.hot, RoundedCornerShape(6.dp))
+        .padding(horizontal = 7.dp, vertical = 2.dp), color = K.hot, fontFamily = K.disp, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+}
 
 // Errata drawn over the printed text of a scan: a plate in the card's style with the corrected text
 // (or an empty plate when the command no longer exists). `full` is the height of the whole card.
@@ -607,21 +621,36 @@ private fun ProtoCell(g: GameController, motion: Motion, l: Int, modifier: Modif
     Column(modifier.padding(vertical = 3.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         ProtoChip(po.name, po.compiled, flash.value, g, big)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            Total(a, K.op, a > b, a >= 10 && a > b)
+            // ready to compile only if the player isn't barred from compiling (e.g. Metal 1): otherwise a lock
+            Total(a, K.op, a > b, a >= 10 && a > b && !s.noCompile(g.opp), locked = a >= 10 && a > b && s.noCompile(g.opp))
             Text("  L${l + 1}  ", color = K.dim, fontSize = 11.sp)
-            Total(b, K.me, b > a, b >= 10 && b > a)
+            Total(b, K.me, b > a, b >= 10 && b > a && !s.noCompile(g.me), locked = b >= 10 && b > a && s.noCompile(g.me))
         }
         ProtoChip(pm.name, pm.compiled, flash.value, g, big)
     }
 }
 
 @Composable
-private fun Total(v: Int, color: Color, lead: Boolean, hot: Boolean) {
+private fun Total(v: Int, color: Color, lead: Boolean, hot: Boolean, locked: Boolean = false) {
     val sc = remember { Animatable(1f) }
     var last by remember { mutableIntStateOf(v) }
     LaunchedEffect(v) { if (v != last) { last = v; sc.snapTo(1.5f); sc.animateTo(1f, tween(400)) } }
-    Text("$v", Modifier.graphicsLayer { scaleX = sc.value; scaleY = sc.value }, color = if (hot) K.hot else color, fontFamily = K.disp, fontWeight = FontWeight.Bold,
-        fontSize = 16.sp, textDecoration = if (lead) TextDecoration.Underline else null)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (locked) LockIcon(color)
+        Text("$v", Modifier.graphicsLayer { scaleX = sc.value; scaleY = sc.value }, color = if (hot) K.hot else color, fontFamily = K.disp, fontWeight = FontWeight.Bold,
+            fontSize = 16.sp, textDecoration = if (lead) TextDecoration.Underline else null)
+    }
+}
+
+// A small padlock: this line would be compiled, but the player can't compile right now
+@Composable
+private fun LockIcon(color: Color) {
+    androidx.compose.foundation.Canvas(Modifier.size(11.dp, 13.dp)) {
+        val w = size.width; val h = size.height
+        val st = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx())
+        drawArc(color, 180f, 180f, false, Offset(w * 0.2f, h * 0.05f), Size(w * 0.6f, h * 0.7f), style = st)
+        drawRoundRect(color, Offset(0f, h * 0.42f), Size(w, h * 0.58f), androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
+    }
 }
 
 @Composable
@@ -685,7 +714,9 @@ private fun Panel(g: GameController, ui: UiState, src: io.github.knightofgemini.
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             src?.let { SourceChip(g, it) }
             val text = when {
+                g.outcome == io.github.knightofgemini.recompile.game.Outcome.INTERRUPTED -> "Match interrupted. This match doesn't count."
                 s.winner != null -> if (s.winner == g.me) "You win!" else if (s.winner == -1) "Game stopped." else "The opponent wins."
+                req is Req.Card && ui.target != null -> "Tap the card again or Confirm"
                 req == null -> (s.log.lastOrNull() ?: "") + when { g.aiReq != null -> " · AI is thinking…"; g.waitingRemote -> " · waiting for the opponent…"; else -> "" }
                 req is Req.PlayReq && ui.sel != null -> "Tap or drag to a highlighted line"
                 req is Req.PlayReq && req.main -> "Your turn: play a card or refresh"
@@ -717,15 +748,31 @@ private fun Panel(g: GameController, ui: UiState, src: io.github.knightofgemini.
                     if (req.canRefresh) Btn("Refresh", Modifier.weight(1f)) { answer(Refresh) }
                 }
             }
-            is Req.Card -> if (req.optional) Btn("Skip", Modifier.fillMaxWidth()) { answer(null) }
+            is Req.Card -> if (ui.target != null || req.optional) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ui.target?.let { t -> Btn("Confirm", Modifier.weight(1f), primary = true) { answer(t) } }
+                if (req.optional) Btn("Skip", Modifier.weight(1f)) { answer(null) }
+            }
             is Req.Line -> if (req.optional) Btn("Skip", Modifier.fillMaxWidth()) { answer(null) }
             is Req.Hand -> {
                 val n = ui.handSel.size
                 Btn(if (n > 0 || req.min > 0) "Confirm" else "Don't discard", Modifier.fillMaxWidth(), primary = true, enabled = n >= req.min && n <= req.max) { answer(ui.handSel.toList()) }
             }
-            is Req.Choice, is Req.Reveal -> Btn("Show options", Modifier.fillMaxWidth()) { ui.sheet = if (req is Req.Choice) "choice" else "reveal" }
+            is Req.Choice -> ChoiceButtons(req) { answer(it) }
+            is Req.Reveal -> Btn("Show cards", Modifier.fillMaxWidth()) { ui.sheet = "reveal" }
             null -> {}
         }
+    }
+}
+
+// The options of a choice, in the panel: the table stays in view while you decide.
+// Short answers (Yes / No) sit side by side; long ones (protocol orders) are stacked and scroll.
+@Composable
+private fun ChoiceButtons(req: Req.Choice, pick: (Any?) -> Unit) {
+    val short = req.options.size <= 3 && req.options.all { it.label.length <= 14 }
+    if (short) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        req.options.forEach { o -> Btn(o.label, Modifier.weight(1f)) { pick(o.value) } }
+    } else Column(Modifier.heightIn(max = 230.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        req.options.forEach { o -> Btn(o.label, Modifier.fillMaxWidth(), compact = true) { pick(o.value) } }
     }
 }
 
@@ -1114,7 +1161,7 @@ private fun Sheets(g: GameController, ui: UiState, onMenu: () -> Unit, onNewGame
     g.version // follow every game step
     val which = ui.sheet ?: return
     val req = g.pending
-    val dismissable = which != "choice"
+    val dismissable = true
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).clickable(enabled = true) { if (dismissable) ui.sheet = null }, contentAlignment = Alignment.BottomCenter) {
         Column(
             Modifier.fillMaxWidth().widthIn(max = 560.dp).heightIn(max = 560.dp).clip(K.panelShape).spectralPanel(K.violet, .12f)
@@ -1122,13 +1169,6 @@ private fun Sheets(g: GameController, ui: UiState, onMenu: () -> Unit, onNewGame
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             when (which) {
-                "choice" -> if (req is Req.Choice) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        req.source?.let { SourceChip(g, it) }
-                        Text(req.prompt, color = K.ink, fontFamily = K.disp, fontWeight = FontWeight.Bold)
-                    }
-                    req.options.forEach { o -> Btn(o.label, Modifier.fillMaxWidth()) { answer(o.value) } }
-                }
                 "reveal" -> if (req is Req.Reveal) {
                     Text(req.prompt, color = K.ink, fontFamily = K.disp, fontWeight = FontWeight.Bold)
                     if (req.cards.isEmpty()) Text("No cards in hand.", color = K.dim)
@@ -1165,11 +1205,22 @@ private fun Sheets(g: GameController, ui: UiState, onMenu: () -> Unit, onNewGame
                     Btn("Main menu (keep game)", Modifier.fillMaxWidth()) { ui.sheet = null; onMenu() }
                 }
                 "over" -> {
-                    val w = g.s.winner
-                    Text(if (w == g.me) "YOU WIN" else if (w == -1) "DRAW" else "YOU LOSE", Modifier.fillMaxWidth(), color = if (w == g.me) K.me else K.op,
-                        fontFamily = K.disp, fontWeight = FontWeight.Bold, fontSize = 34.sp, textAlign = TextAlign.Center)
-                    Text("Finished on turn ${g.s.turn}.", Modifier.fillMaxWidth(), color = K.dim, textAlign = TextAlign.Center)
-                    g.error?.let { Text("Error: $it", color = K.op, fontSize = 12.sp) }
+                    val o = g.outcome
+                    val interrupted = o == io.github.knightofgemini.recompile.game.Outcome.INTERRUPTED
+                    val title = when (o) {
+                        io.github.knightofgemini.recompile.game.Outcome.WIN -> "YOU WIN"
+                        io.github.knightofgemini.recompile.game.Outcome.LOSS -> "YOU LOSE"
+                        io.github.knightofgemini.recompile.game.Outcome.DRAW -> "DRAW"
+                        else -> "MATCH INTERRUPTED"
+                    }
+                    Text(title, Modifier.fillMaxWidth(), color = when (o) { io.github.knightofgemini.recompile.game.Outcome.WIN -> K.me; io.github.knightofgemini.recompile.game.Outcome.LOSS -> K.op; else -> K.ink },
+                        fontFamily = K.disp, fontWeight = FontWeight.Bold, fontSize = if (interrupted) 26.sp else 34.sp, textAlign = TextAlign.Center)
+                    Text(if (interrupted) "Something went wrong. This match doesn't count." else "Finished on turn ${g.s.turn}.", Modifier.fillMaxWidth(), color = K.dim, textAlign = TextAlign.Center)
+                    var details by remember { mutableStateOf(false) }
+                    if (interrupted && g.error != null) {
+                        if (details) Text(g.error ?: "", color = K.dim, fontSize = 11.sp, lineHeight = 14.sp)
+                        Btn(if (details) "Hide details" else "Details", Modifier.fillMaxWidth()) { details = !details }
+                    }
                     Btn("Play again", Modifier.fillMaxWidth(), primary = true) { ui.sheet = null; onNewGame() }
                     Btn("Main menu", Modifier.fillMaxWidth()) { ui.sheet = null; onMenu() }
                     Btn("Look at the board", Modifier.fillMaxWidth()) { ui.sheet = null }

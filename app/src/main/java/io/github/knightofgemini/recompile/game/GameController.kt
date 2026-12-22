@@ -39,6 +39,7 @@ class GameController(val s: S, val me: Int, private val online: Online?, private
     private var job: Job? = null
     val isOnline get() = online != null
     val opp get() = 1 - me
+    val outcome get() = Outcome.of(s.winner, me, finished, error)
 
     fun start(scope: CoroutineScope) {
         job = scope.launch(Dispatchers.Main) {
@@ -90,7 +91,8 @@ class GameController(val s: S, val me: Int, private val online: Online?, private
         }
         if (online == null) {
             aiReq = req
-            delay(io.github.knightofgemini.recompile.data.Store.oppThinkMs(req is Req.PlayReq))
+            // a choice with only one possible answer needs no thinking time
+            if (!forced(req)) delay(io.github.knightofgemini.recompile.data.Store.oppThinkMs(req is Req.PlayReq))
             val a = withContext(Dispatchers.Default) { Ai.choose(s, req) }
             aiReq = null
             return a
@@ -107,6 +109,16 @@ class GameController(val s: S, val me: Int, private val online: Online?, private
     }
 
     companion object {
+        // true when the request has exactly one possible answer
+        fun forced(req: Req): Boolean = when (req) {
+            is Req.Card -> !req.optional && req.options.size <= 1
+            is Req.Line -> !req.optional && req.options.size <= 1
+            is Req.Choice -> req.options.size <= 1
+            is Req.Hand -> req.max <= 0 || req.options.size <= req.min
+            is Req.PlayReq -> req.plays.isEmpty()
+            is Req.Reveal -> true
+        }
+
         fun encode(req: Req, a: Any?): String = when {
             a == null -> "n"
             a is Refresh -> "r"
