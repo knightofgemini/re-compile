@@ -23,8 +23,9 @@ class EngineTest {
     // Everything a saved game must restore: zones card by card (with faces), protocols, turn, Control,
     // compile bans, winner, and the choice being asked.
     private fun snapshot(s: S, req: Req?): String {
-        fun cs(l: List<C>) = l.joinToString(",") { "${it.uid}${if (it.up) "+" else "-"}" }
-        val sb = StringBuilder("t${s.turn} c${s.current} k${s.control} n${s.noCompileTurn.toList()} w${s.winner} L[${cs(s.limbo)}]")
+        // each card: uid, card id, owner, face (+ up, - down); zones keep their order (deck top = last)
+        fun cs(l: List<C>) = l.joinToString(",") { "${it.uid}:${it.id}:${it.owner}${if (it.up) "+" else "-"}" }
+        val sb = StringBuilder("t${s.turn} c${s.current} k${s.control} n${s.noCompileTurn.toList()}${s.noCompileBy.toList()} w${s.winner} r${s.seed} u${s.uidN} L[${cs(s.limbo)}]")
         for (pl in s.players) sb.append(" | P ${pl.protocols.joinToString(",") { it.name + (if (it.compiled) "*" else "") }} D[${cs(pl.deck)}] H[${cs(pl.hand)}] T[${cs(pl.trash)}] " +
             pl.lines.joinToString(" ") { "[${cs(it)}]" })
         if (req != null) sb.append(" ? ${req::class.simpleName} ${req.player} ${req.prompt}" + when (req) {
@@ -114,5 +115,94 @@ class EngineTest {
         assertTrue(!GameController.forced(Req.Hand(1, "", listOf(1, 2, 3), 1, 1, null)))
         assertTrue(GameController.forced(Req.PlayReq(1, "", emptyList(), true, true, null)))
         assertTrue(!GameController.forced(Req.PlayReq(1, "", listOf(Play(1, 0, false)), true, true, null)))
+    }
+
+    // ---------- compile ban (Metal 1) ----------
+    private fun banGame(): S {
+        val s = S.newGame(42, listOf(listOf("Metal", "Fire", "Water"), listOf("Life", "Light", "Death")), 0, listOf("A", "B"), false)
+        return s
+    }
+
+    // gives player p a line worth 10 face-down (5 cards from the deck) against an empty line
+    private fun makeReady(s: S, p: Int, l: Int) { repeat(5) { val c = s.players[p].deck.removeAt(s.players[p].deck.size - 1); c.up = false; s.players[p].lines[l].add(c) } }
+
+    // plays one turn of the current player: refresh if possible, otherwise a face-down card away from the lines
+    // being tested (face-down cards have no text), first option elsewhere
+    private fun oneTurn(s: S, keep: Set<Int> = emptySet()) {
+        val e = Engine(s) { req ->
+            when (req) {
+                is Req.PlayReq -> if (req.canRefresh) Refresh else req.plays.firstOrNull { !it.up && it.line !in keep } ?: req.plays.firstOrNull()
+                is Req.Card -> req.options.first()
+                is Req.Line -> req.options.first()
+                is Req.Choice -> req.options.first().value
+                is Req.Hand -> req.options.take(req.min)
+                is Req.Reveal -> true
+            }
+        }
+        runSync { e.turn() }
+    }
+
+    @Test fun metal1SetsTheBanOnTheOpponentsNextTurn() {
+        val s = banGame()
+        val pl = s.players[0]
+        val m1 = (pl.deck + pl.hand).first { it.id == "metal-1" }
+        pl.deck.remove(m1); pl.hand.remove(m1); pl.hand.add(m1)
+        runSync { Engine(s) { null }.playCard(0, m1.uid, 0, true) }
+        assertEquals(s.turn + 1, s.noCompileTurn[1])
+        assertEquals("metal-1", s.noCompileBy[1])
+        assertTrue(s.noCompile(1)); assertTrue(!s.noCompile(0))
+    }
+
+    @Test fun bannedPlayerDoesNotCompileEvenAnAlreadyCompiledProtocol() {
+        for (compiled in listOf(false, true)) {
+            val s = banGame()
+            s.current = 1; s.turn = 2
+            makeReady(s, 1, 0)
+            s.players[1].protocols[0].compiled = compiled
+            s.noCompileTurn[1] = 2; s.noCompileBy[1] = "metal-1"
+            val oppDeck = s.players[0].deck.size
+            oneTurn(s, setOf(0))
+            assertEquals("line still on the table (compiled=$compiled)", 5, s.players[1].lines[0].size)
+            assertEquals(compiled, s.players[1].protocols[0].compiled)
+            assertEquals("no recompile draw", oppDeck, s.players[0].deck.size)
+            assertTrue(s.log.any { it.contains("cannot compile") })
+        }
+    }
+
+    @Test fun banEndsAfterItsTurnAndBothPlayersCanBeBanned() {
+        val s = banGame()
+        s.current = 0; s.turn = 3
+        s.noCompileTurn[0] = 3; s.noCompileTurn[1] = 4
+        assertTrue(s.noCompile(0)); assertTrue(s.noCompile(1))
+        makeReady(s, 0, 1)
+        oneTurn(s, setOf(1, 2)) // player 0, turn 3: banned
+        assertEquals(5, s.players[0].lines[1].size)
+        assertEquals(4, s.turn); assertTrue(!s.noCompile(0)); assertTrue(s.noCompile(1))
+        makeReady(s, 1, 2)
+        oneTurn(s, setOf(1, 2)) // player 1, turn 4: banned
+        assertEquals(5, s.players[1].lines[2].size)
+        assertTrue(!s.noCompile(1))
+        oneTurn(s, setOf(1, 2)) // player 0, turn 5: free, compiles line 1
+        assertTrue(s.players[0].protocols[1].compiled)
+        assertEquals(0, s.players[0].lines[1].size)
+    }
+
+    // Which requests with a single possible answer really reach the controller: the engine already answers
+    // single targets, single lines and "discard everything" itself, so the AI's wait is skipped only when it
+    // can do nothing but refresh.
+    @Test fun forcedRequestsReachingTheController() {
+        val seen = HashMap<String, Int>()
+        for (i in 1..300) {
+            val r = Random(i)
+            val s = S.newGame(i, protos(r), i % 2, listOf("A", "B"), i % 3 != 0)
+            var steps = 0
+            val e = Engine(s) { req ->
+                check(++steps < 20000)
+                if (GameController.forced(req) && req !is Req.Reveal) seen.merge(req::class.simpleName!!, 1, Int::plus)
+                Ai.random(s, req, r)
+            }
+            runSync { e.game() }
+        }
+        assertTrue("engine answers forced cards/lines/hands itself: $seen", (seen.keys - setOf("PlayReq", "Choice")).isEmpty())
     }
 }

@@ -233,20 +233,37 @@ private fun InfoBar(g: GameController, top: Boolean, motion: Motion) {
     val p = if (top) g.opp else g.me
     val pl = s.players[p]
     val ctl = if (!s.controlRule) "off" else when (s.control) { null -> "neutral"; g.me -> "you"; else -> "opponent" }
-    Row(
+    val who = if (top) (if (g.isOnline) "Opponent" else "AI") else "You"
+    Column(
         Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 3.dp).then(if (top) Modifier.onGloballyPositioned { motion.opRect = it.boundsInWindow() } else Modifier),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        val who = if (top) (if (g.isOnline) "Opponent" else "AI") else "You"
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(who, color = if (top) K.op else K.me, fontSize = 12.sp)
-            Counter("hand", pl.hand.size, if (top) K.op else K.me)
-            Counter("deck", pl.deck.size, K.dim)
-            Counter("trash", pl.trash.size, K.dim)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(who, color = if (top) K.op else K.me, fontSize = 12.sp)
+                Counter("hand", pl.hand.size, if (top) K.op else K.me)
+                Counter("deck", pl.deck.size, K.dim)
+                Counter("trash", pl.trash.size, K.dim)
+            }
+            if (top) Text("Control: $ctl", color = K.dim, fontSize = 12.sp)
         }
-        if (top) Text("Control: $ctl", color = K.dim, fontSize = 12.sp)
-        else Text(if (s.noCompile(g.me)) (if (s.current == g.me && s.noCompileTurn[g.me] == s.turn) "You can't compile this turn" else "You can't compile on your next turn") else if (s.noCompile(g.opp)) "Opponent can't compile on their next turn" else "", color = K.op, fontSize = 12.sp)
+        // compile ban of this side (Metal 1): padlock, the card that set it and the turn it applies to
+        compileBan(s, p, me = !top, who)?.let { ban ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                LockIcon(K.hot)
+                Text(ban, color = K.hot, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
     }
+}
+
+// "Metal 1: you can't compile this turn" / "Metal 1: AI can't compile on turn 7"; null when there is no ban
+fun compileBan(s: io.github.knightofgemini.recompile.engine.S, p: Int, me: Boolean, who: String): String? {
+    if (!s.noCompile(p)) return null
+    val cause = s.noCompileBy[p]?.let { Cards.byId[it]?.let { d -> d.protocol + " " + d.value } } ?: "Compile ban"
+    val n = s.noCompileTurn[p]
+    val whenTxt = if (s.current == p && n == s.turn) "this turn" else "on turn $n"
+    return cause + ": " + (if (me) "you" else who) + " can't compile " + whenTxt
 }
 
 @Composable
@@ -428,10 +445,15 @@ private fun BoardCard(
             .then(if (Store.view3d && !covered) Modifier.shadow(6.dp, RoundedCornerShape(8.dp)) else Modifier)
             .border(BorderStroke(if (ring == Color.Transparent) 0.dp else if (picked) 3.dp else 2.dp, ring), RoundedCornerShape(8.dp))
             .clip(RoundedCornerShape(8.dp))
-            .pointerInput(c.uid, isTarget, ui.target) {
+            .pointerInput(c.uid, isTarget, req) {
                 detectTapGestures(
-                    // a target needs two taps (or a tap and Confirm): a slip of the finger doesn't delete or flip the wrong card
-                    onTap = { if (isTarget) { if (ui.target == c.uid) answer(c.uid) else ui.target = c.uid } else if (!columnTap()) ui.zoom = c.uid },
+                    // delete / flip / return: a tap only picks the card (tap another to change it), Confirm in the panel
+                    // does it, so neither a slip nor a double tap can act on the wrong card. Shift and reveal act at once:
+                    // the destination line is picked right after on the table.
+                    onTap = {
+                        if (isTarget) { if (needsConfirm((req as Req.Card).action)) ui.target = c.uid else answer(c.uid) }
+                        else if (!columnTap()) ui.zoom = c.uid
+                    },
                     onLongPress = { ui.zoom = c.uid },
                 )
             },
@@ -450,7 +472,12 @@ private fun BoardCard(
 
 private typealias Dp = androidx.compose.ui.unit.Dp
 
-// Label on the card picked as a target, saying what the second tap will do
+// Targets whose effect can't be taken back need an explicit Confirm
+fun needsConfirm(action: String) = action != "shift" && action != "reveal"
+
+fun confirmLabel(action: String) = when (action) { "delete" -> "Confirm delete"; "flip" -> "Confirm flip"; "return" -> "Confirm return"; else -> "Confirm" }
+
+// Label on the card picked as a target, saying what Confirm will do
 @Composable
 private fun TargetTag(action: String?, modifier: Modifier) {
     val label = when (action) { "delete" -> "Delete?"; "flip" -> "Flip?"; "return" -> "Return?"; "shift" -> "Shift?"; "reveal" -> "Reveal?"; else -> "This one?" }
@@ -636,7 +663,7 @@ private fun Total(v: Int, color: Color, lead: Boolean, hot: Boolean, locked: Boo
     var last by remember { mutableIntStateOf(v) }
     LaunchedEffect(v) { if (v != last) { last = v; sc.snapTo(1.5f); sc.animateTo(1f, tween(400)) } }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        if (locked) LockIcon(color)
+        if (locked) LockIcon(K.hot)
         Text("$v", Modifier.graphicsLayer { scaleX = sc.value; scaleY = sc.value }, color = if (hot) K.hot else color, fontFamily = K.disp, fontWeight = FontWeight.Bold,
             fontSize = 16.sp, textDecoration = if (lead) TextDecoration.Underline else null)
     }
@@ -716,7 +743,8 @@ private fun Panel(g: GameController, ui: UiState, src: io.github.knightofgemini.
             val text = when {
                 g.outcome == io.github.knightofgemini.recompile.game.Outcome.INTERRUPTED -> "Match interrupted. This match doesn't count."
                 s.winner != null -> if (s.winner == g.me) "You win!" else if (s.winner == -1) "Game stopped." else "The opponent wins."
-                req is Req.Card && ui.target != null -> "Tap the card again or Confirm"
+                req is Req.Card && ui.target != null -> req.prompt + " — Confirm, or tap another card to change"
+                req is Req.Card && needsConfirm(req.action) -> req.prompt + " — tap a highlighted card, then Confirm"
                 req == null -> (s.log.lastOrNull() ?: "") + when { g.aiReq != null -> " · AI is thinking…"; g.waitingRemote -> " · waiting for the opponent…"; else -> "" }
                 req is Req.PlayReq && ui.sel != null -> "Tap or drag to a highlighted line"
                 req is Req.PlayReq && req.main -> "Your turn: play a card or refresh"
@@ -749,7 +777,7 @@ private fun Panel(g: GameController, ui: UiState, src: io.github.knightofgemini.
                 }
             }
             is Req.Card -> if (ui.target != null || req.optional) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                ui.target?.let { t -> Btn("Confirm", Modifier.weight(1f), primary = true) { answer(t) } }
+                ui.target?.let { t -> Btn(confirmLabel(req.action), Modifier.weight(1f), primary = true) { answer(t) } }
                 if (req.optional) Btn("Skip", Modifier.weight(1f)) { answer(null) }
             }
             is Req.Line -> if (req.optional) Btn("Skip", Modifier.fillMaxWidth()) { answer(null) }

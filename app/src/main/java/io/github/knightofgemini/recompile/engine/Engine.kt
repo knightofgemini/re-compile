@@ -70,6 +70,8 @@ class S(
     var control: Int? = null
     // turn number on which each player cannot compile (Metal 1), 0 = none
     val noCompileTurn = IntArray(2)
+    // card that set the ban (shown to the player even after the card has left the table)
+    val noCompileBy = arrayOfNulls<String>(2)
     fun noCompile(p: Int) = noCompileTurn[p] >= turn
     var winner: Int? = null
     var turn = 1
@@ -85,6 +87,7 @@ class S(
     fun copy(): S {
         val n = S(seed, uidN, current, names, controlRule, players.map { it.copy() }.toMutableList())
         n.control = control; n.noCompileTurn[0] = noCompileTurn[0]; n.noCompileTurn[1] = noCompileTurn[1]
+        n.noCompileBy[0] = noCompileBy[0]; n.noCompileBy[1] = noCompileBy[1]
         n.winner = winner; n.turn = turn; n.evId = evId
         n.limbo = ArrayList(limbo.map { it.copy() })
         return n
@@ -824,6 +827,7 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
                 if (c.ok()) {
                     // "your opponent cannot compile on their next turn": if it is their turn now, that is the one after
                     s.noCompileTurn[c.o] = if (s.current == c.o) s.turn + 2 else s.turn + 1
+                    s.noCompileBy[c.o] = "metal-1"
                     s.log(s.who(c.o) + " cannot compile on their next turn.")
                 }
             }),
