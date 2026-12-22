@@ -65,6 +65,12 @@ object Store {
     fun oppThinkMs(play: Boolean) = when (fxSpeed) { "slow" -> if (play) 3800L else 3000L; "fast" -> if (play) 1500L else 1100L; else -> if (play) 2800L else 2200L }
     fun saveFirst(v: String) { firstPref = v; prefs.edit().putString("first", v).apply() }
 
+    // ---------- the game in progress against the AI (and its draft), so it survives the app being closed ----------
+    val savedGame: String? get() = prefs.getString("savedGame", null)
+    val savedDraft: String? get() = prefs.getString("savedDraft", null)
+    fun saveGame(v: String?) { prefs.edit().apply { if (v == null) remove("savedGame") else putString("savedGame", v) }.apply() }
+    fun saveDraft(v: String?) { prefs.edit().apply { if (v == null) remove("savedDraft") else putString("savedDraft", v) }.apply() }
+
     // ---------- official errata (from the Compile Codex PDF) ----------
     private val errataFile get() = File(ctx.filesDir, "errata.json")
     private fun loadErrata() {

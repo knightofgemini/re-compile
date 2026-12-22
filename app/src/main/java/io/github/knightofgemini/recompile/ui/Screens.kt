@@ -54,7 +54,8 @@ fun Section(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-fun Menu(hasGame: Boolean, onResume: () -> Unit, onAi: () -> Unit, onOnline: () -> Unit, onTexts: () -> Unit, onRules: () -> Unit, updateStatus: String?, onCheckUpdates: () -> Unit) {
+fun Menu(hasGame: Boolean, onResume: () -> Unit, onAi: () -> Unit, onOnline: () -> Unit, onTexts: () -> Unit, onRules: () -> Unit, updateStatus: String?, onCheckUpdates: () -> Unit,
+         hasDraft: Boolean = false, onResumeDraft: () -> Unit = {}, notice: String? = null) {
     BoxWithConstraints(Modifier.fillMaxSize().prismBackdrop().systemBarsPadding()) {
         val wide = maxWidth > maxHeight && maxWidth >= 600.dp
         Column(
@@ -66,11 +67,11 @@ fun Menu(hasGame: Boolean, onResume: () -> Unit, onAi: () -> Unit, onOnline: () 
                 Row(Modifier.fillMaxWidth().widthIn(max = 1080.dp), horizontalArrangement = Arrangement.spacedBy(20.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     MenuHero(Modifier.weight(1f).heightIn(min = 260.dp).aspectRatio(1.15f))
-                    MenuActions(hasGame, onResume, onAi, onOnline, onTexts, onRules, updateStatus, onCheckUpdates, Modifier.weight(1f))
+                    MenuActions(hasGame, onResume, hasDraft, onResumeDraft, notice, onAi, onOnline, onTexts, onRules, updateStatus, onCheckUpdates, Modifier.weight(1f))
                 }
             } else {
                 MenuHero(Modifier.widthIn(max = 460.dp).fillMaxWidth().aspectRatio(1.38f))
-                MenuActions(hasGame, onResume, onAi, onOnline, onTexts, onRules, updateStatus, onCheckUpdates, Modifier.widthIn(max = 460.dp).fillMaxWidth())
+                MenuActions(hasGame, onResume, hasDraft, onResumeDraft, notice, onAi, onOnline, onTexts, onRules, updateStatus, onCheckUpdates, Modifier.widthIn(max = 460.dp).fillMaxWidth())
             }
         }
     }
@@ -92,9 +93,11 @@ private fun MenuHero(modifier: Modifier) {
 }
 
 @Composable
-private fun MenuActions(hasGame: Boolean, onResume: () -> Unit, onAi: () -> Unit, onOnline: () -> Unit, onTexts: () -> Unit, onRules: () -> Unit, updateStatus: String?, onCheckUpdates: () -> Unit, modifier: Modifier) {
+private fun MenuActions(hasGame: Boolean, onResume: () -> Unit, hasDraft: Boolean, onResumeDraft: () -> Unit, notice: String?, onAi: () -> Unit, onOnline: () -> Unit, onTexts: () -> Unit, onRules: () -> Unit, updateStatus: String?, onCheckUpdates: () -> Unit, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        notice?.let { Text(it, color = K.op, fontSize = 13.sp, modifier = Modifier.fillMaxWidth()) }
         if (hasGame) Btn("Resume game", Modifier.fillMaxWidth(), primary = true, onClick = onResume)
+        if (hasDraft) Btn("Resume draft", Modifier.fillMaxWidth(), primary = !hasGame, onClick = onResumeDraft)
         ModeTile("Play vs AI", "Solo game", K.me, onAi)
         ModeTile("Play online", "Create or join a room", K.violet, onOnline)
         Btn("Card texts & images", Modifier.fillMaxWidth(), onClick = onTexts)
@@ -137,16 +140,37 @@ class DraftState(val first: Int, val me: Int) {
     var placing by mutableStateOf<Int?>(null) // player who is choosing the order of the 2 protocols just taken
     val done get() = step >= 6 && placing == null
     val turn get() = if (placing != null) -1 else order.getOrElse(step) { -1 }
+    // every pick and placement, in order, so a draft against the AI can be saved and rebuilt
+    val actions = ArrayList<String>()
+    var onChange: (() -> Unit)? = null
     fun pick(p: Int, name: String) {
         if (step >= 6 || turn != p || name in picks[0] || name in picks[1]) return
         picks[p].add(name); step++
         if (step == 3 || step == 5) placing = p // second protocol of a pair
+        actions.add("p:$p:$name"); onChange?.invoke()
     }
     fun pair(p: Int) = picks[p].takeLast(2)
     fun place(p: Int, swap: Boolean) {
         if (placing != p) return
         if (swap) { val n = picks[p].size; val x = picks[p][n - 1]; picks[p][n - 1] = picks[p][n - 2]; picks[p][n - 2] = x }
         placing = null
+        actions.add("o:$p:${if (swap) 1 else 0}"); onChange?.invoke()
+    }
+    fun encode() = "recompile-draft-1\n$first\n$me\n" + actions.joinToString(";")
+
+    companion object {
+        fun decode(text: String?): DraftState? = try {
+            val f = text!!.split("\n")
+            require(f.size == 4 && f[0] == "recompile-draft-1")
+            val d = DraftState(f[1].toInt(), f[2].toInt())
+            for (a in f[3].split(";").filter { it.isNotEmpty() }) {
+                val (k, p, v) = a.split(":")
+                val n = d.actions.size
+                if (k == "p") d.pick(p.toInt(), v) else d.place(p.toInt(), v == "1")
+                require(d.actions.size == n + 1) // every saved action must still be legal
+            }
+            d
+        } catch (_: Exception) { null }
     }
     fun free() = Cards.protocols.filter { it !in picks[0] && it !in picks[1] }
 }

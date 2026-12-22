@@ -23,11 +23,8 @@ class EngineTest {
     // Everything a saved game must restore: zones card by card (with faces), protocols, turn, Control,
     // compile bans, winner, and the choice being asked.
     private fun snapshot(s: S, req: Req?): String {
-        // each card: uid, card id, owner, face (+ up, - down); zones keep their order (deck top = last)
-        fun cs(l: List<C>) = l.joinToString(",") { "${it.uid}:${it.id}:${it.owner}${if (it.up) "+" else "-"}" }
-        val sb = StringBuilder("t${s.turn} c${s.current} k${s.control} n${s.noCompileTurn.toList()}${s.noCompileBy.toList()} w${s.winner} r${s.seed} u${s.uidN} L[${cs(s.limbo)}]")
-        for (pl in s.players) sb.append(" | P ${pl.protocols.joinToString(",") { it.name + (if (it.compiled) "*" else "") }} D[${cs(pl.deck)}] H[${cs(pl.hand)}] T[${cs(pl.trash)}] " +
-            pl.lines.joinToString(" ") { "[${cs(it)}]" })
+        // S.stateKey: each card with uid, card id, owner and face, zones in order (deck top = last), random state...
+        val sb = StringBuilder(s.stateKey())
         if (req != null) sb.append(" ? ${req::class.simpleName} ${req.player} ${req.prompt}" + when (req) {
             is Req.Card -> " ${req.options} ${req.optional}"
             is Req.Line -> " ${req.options} ${req.optional}"

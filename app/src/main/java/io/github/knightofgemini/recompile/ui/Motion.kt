@@ -66,6 +66,8 @@ class Motion {
     fun rectOf(uid: Int): Rect? = board[uid]?.rect
 
     fun reset() { story.reset(); resetMotion() }
+    // a saved game was just rebuilt: what happened before is not animated again
+    fun catchUp(s: S) { lastEv = maxOf(lastEv, s.events.lastOrNull()?.id ?: 0); story.catchUp(s) }
     private fun resetMotion() { board.clear(); hand.clear(); prevBoard.clear(); prevHand.clear(); moves.clear(); ghosts.clear(); lastEv = 0; version = -1 }
 
     // Called once per game step, before the new board is laid out.

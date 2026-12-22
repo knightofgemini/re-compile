@@ -20,6 +20,7 @@ import io.github.knightofgemini.recompile.data.Updates
 import io.github.knightofgemini.recompile.engine.Cards
 import io.github.knightofgemini.recompile.engine.S
 import io.github.knightofgemini.recompile.game.GameController
+import io.github.knightofgemini.recompile.game.SavedGame
 import io.github.knightofgemini.recompile.net.Online
 import io.github.knightofgemini.recompile.ui.*
 import kotlinx.coroutines.Dispatchers
@@ -47,11 +48,14 @@ class MainActivity : ComponentActivity() {
     private var txtMsg by mutableStateOf<Pair<String, Boolean>?>(null)
     private var codexMsg by mutableStateOf<Pair<String, Boolean>?>(null)
     private var progress by mutableStateOf<Float?>(null)
+    private var menuNotice by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Store.init(this)
         setContent { Root() }
+        // a game or draft against the AI left open (the app was closed, or Android stopped it in the background)
+        if (intent?.getStringExtra("demo") == null) restoreSaved(savedInstanceState?.getString("screen"))
         // Used by the emulator check (screenshots): demo=game starts a game where the AI also plays your side.
         intent?.getStringExtra("style")?.let { Store.saveCardStyle(it) }
         when (intent?.getStringExtra("demo")) {
@@ -68,6 +72,31 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("screen", screen)
+    }
+
+    // Rebuilds the saved draft and game against the AI. If Android had stopped the app while one of them was on
+    // screen, it opens again on it; otherwise the menu offers Resume.
+    private fun restoreSaved(wasOn: String?) {
+        DraftState.decode(Store.savedDraft)?.let { d ->
+            if (d.me != 0) return@let
+            watchDraft(d)
+            draft = d
+            if (wasOn == "draft") screen = "draft"
+            if (d.done) finishDraft() else aiPickIfNeeded()
+        } ?: Store.saveDraft(null)
+        if (draft?.done == true) return
+        val sg = SavedGame.decode(Store.savedGame)
+        if (sg == null) { if (Store.savedGame != null) { Store.saveGame(null); menuNotice = "Your saved game couldn't be read, so it was removed." }; return }
+        if (sg.rules != SavedGame.RULES) { Store.saveGame(null); menuNotice = "Your saved game was made with an older version of the rules and couldn't be resumed."; return }
+        startGame(sg.protocols, sg.first, sg.seed, sg.control, sg.me, sg.names, null, saved = sg)
+        if (game != null && wasOn != "game") screen = if (wasOn == "draft" && draft != null) "draft" else "menu"
+    }
+
+    private fun watchDraft(d: DraftState) { d.onChange = { if (online == null && draft === d) Store.saveDraft(d.encode()) } }
 
     // Like Digital Gate: look for a new build when the app opens and every time it comes back to the
     // foreground (at most every 5 minutes); "Check for updates" in the menu checks at once.
@@ -117,6 +146,9 @@ class MainActivity : ComponentActivity() {
                 "menu" -> Menu(
                     hasGame = game?.finished == false,
                     onResume = { screen = "game" },
+                    hasDraft = draft != null && online == null,
+                    onResumeDraft = { screen = "draft" },
+                    notice = menuNotice,
                     onAi = { screen = "setup" },
                     onOnline = { screen = "online" },
                     onTexts = { screen = "texts" },
@@ -157,7 +189,7 @@ class MainActivity : ComponentActivity() {
 
     private fun leaveScreen() {
         when (screen) {
-            "draft", "online" -> { stopOnline(); draft = null; screen = "menu" }
+            "draft", "online" -> { if (online == null && screen == "draft") Store.saveDraft(null); stopOnline(); draft = null; screen = "menu" }
             else -> screen = "menu"
         }
     }
@@ -168,14 +200,17 @@ class MainActivity : ComponentActivity() {
     private fun startAiDraft(random: Boolean) {
         stopOnline()
         val first = pickFirst()
+        Store.saveDraft(null)
         if (random) {
             val a = Cards.protocols.shuffled()
             startGame(listOf(a.take(3), a.subList(3, 6)), first, Random.nextInt(), Store.control, me = 0, names = listOf("You", "AI"), online = null)
             return
         }
         val d = DraftState(first, me = 0)
+        watchDraft(d)
         draft = d
         screen = "draft"
+        Store.saveDraft(d.encode())
         aiPickIfNeeded()
     }
 
@@ -210,18 +245,34 @@ class MainActivity : ComponentActivity() {
             val (seed, control) = onlineSetup ?: return
             val names = if (o.host) listOf("You", "Opponent") else listOf("Opponent", "You")
             startGame(listOf(d.picks[0].toList(), d.picks[1].toList()), d.first, seed, control, d.me, names, o)
-        } else startGame(listOf(d.picks[0].toList(), d.picks[1].toList()), d.first, Random.nextInt(), Store.control, 0, listOf("You", "AI"), null)
+        } else { Store.saveDraft(null); startGame(listOf(d.picks[0].toList(), d.picks[1].toList()), d.first, Random.nextInt(), Store.control, 0, listOf("You", "AI"), null) }
         draft = null
     }
 
-    private fun startGame(protocols: List<List<String>>, first: Int, seed: Int, control: Boolean, me: Int, names: List<String>, online: Online?, auto: Boolean = false) {
+    private fun startGame(protocols: List<List<String>>, first: Int, seed: Int, control: Boolean, me: Int, names: List<String>, online: Online?, auto: Boolean = false, saved: SavedGame? = null) {
         game?.stop()
         val s = S.newGame(seed, protocols, first, names, control)
         val g = GameController(s, me, online, auto)
+        if (online == null && !auto) {
+            // games against the AI are saved at every choice; the save is removed when the game ends
+            g.saver = { answers, at, digest ->
+                Store.saveGame(SavedGame(SavedGame.RULES, BuildConfig.APP_BUILD, seed, protocols, first, control, me, names, answers, at, digest).encode())
+            }
+            g.onFinished = { Store.saveGame(null) }
+            if (saved == null) Store.saveGame(SavedGame(SavedGame.RULES, BuildConfig.APP_BUILD, seed, protocols, first, control, me, names, emptyList(), 0, SavedGame.digest(s)).encode())
+        }
+        saved?.let { g.restore(it) }
         motion.reset()
         game = g
         screen = "game"
         g.start(lifecycleScope)
+        if (saved != null) {
+            if (g.restoreFailed != null) {
+                g.stop(); game = null; screen = "menu"
+                Store.saveGame(null)
+                menuNotice = "Your saved game couldn't be resumed (it was made with a different version of the app), so it was removed."
+            } else motion.catchUp(s)
+        }
     }
 
     private fun newGameAfter(g: GameController) {

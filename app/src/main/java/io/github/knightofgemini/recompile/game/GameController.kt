@@ -41,23 +41,51 @@ class GameController(val s: S, val me: Int, private val online: Online?, private
     val opp get() = 1 - me
     val outcome get() = Outcome.of(s.winner, me, finished, error)
 
+    // ---------- saving (games against the AI) ----------
+    // Every answer of both players, in order; saved at each request and after each answer.
+    private val record = ArrayList<String>()
+    private var digestAt = 0
+    private var digest = ""
+    // called with (answers, digestAt, digest) whenever there is something new to save
+    var saver: ((List<String>, Int, String) -> Unit)? = null
+    var onFinished: (() -> Unit)? = null
+    // set while a saved game is being rebuilt: answers come from the save, without pauses or animations
+    private var replayer: Replayer? = null
+    var restoreFailed by mutableStateOf<String?>(null)
+        private set
+
+    // rebuild a saved game: call before start()
+    fun restore(saved: SavedGame) {
+        record.clear(); record.addAll(saved.answers)
+        digestAt = saved.digestAt; digest = saved.digest
+        replayer = Replayer(saved.answers, saved.digestAt, saved.digest)
+    }
+
+    private fun save() { saver?.invoke(record.toList(), digestAt, digest) }
+
     fun start(scope: CoroutineScope) {
-        job = scope.launch(Dispatchers.Main) {
+        // a restored game replays at once, before the screen is drawn: nothing suspends until the first live request
+        val st = if (replayer != null) kotlinx.coroutines.CoroutineStart.UNDISPATCHED else kotlinx.coroutines.CoroutineStart.DEFAULT
+        job = scope.launch(Dispatchers.Main, start = st) {
             try {
                 Engine(s, ::ask).also { it.pace = ::pace }.game()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
+            } catch (e: RestoreFailed) {
+                restoreFailed = e.message ?: "restore failed"
             } catch (e: Exception) {
                 error = e.toString()
             }
             pending = null; aiReq = null
             finished = true
             version++
+            if (restoreFailed == null) onFinished?.invoke()
         }
     }
 
     // a short pause each time a card's text starts, so chains can be followed on screen
     private suspend fun pace() {
+        if (replayer != null) return
         val st = io.github.knightofgemini.recompile.data.Store
         val oppActs = s.src.lastOrNull()?.let { s.find(it.uid)?.p }?.let { it != me } ?: (s.current != me)
         val ms = if (oppActs) st.oppPauseMs() else st.fxPauseMs()
@@ -71,6 +99,19 @@ class GameController(val s: S, val me: Int, private val online: Online?, private
     fun answer(a: Any?) { answer?.complete(a) }
 
     private suspend fun ask(req: Req): Any? {
+        replayer?.let { r ->
+            if (r.active) return r.next(s, req)
+            // first request after the saved answers: the state must be the one that was saved
+            if (req !is Req.Reveal) { r.finish(s); replayer = null }
+        }
+        val keep = saver != null && req !is Req.Reveal
+        if (keep) { digestAt = record.size; digest = SavedGame.digest(s); save() }
+        val a = askLive(req)
+        if (keep) { record.add(encode(req, a)); save() }
+        return a
+    }
+
+    private suspend fun askLive(req: Req): Any? {
         version++
         if (req is Req.Reveal && req.player != me) return true
         if (req.player == me && autoMe) {

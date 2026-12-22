@@ -93,6 +93,17 @@ class S(
         return n
     }
 
+    // The whole game state as text (not the log or the screen events): zones card by card in order, with card id,
+    // owner and face; protocols; turn, player, Control, compile bans, winner, random state. Used to check that a
+    // saved game, replayed, is exactly the game that was saved.
+    fun stateKey(): String {
+        fun cs(l: List<C>) = l.joinToString(",") { "${it.uid}:${it.id}:${it.owner}${if (it.up) "+" else "-"}" }
+        val sb = StringBuilder("t$turn c$current k$control n${noCompileTurn.toList()}${noCompileBy.toList()} w$winner r$seed u$uidN L[${cs(limbo)}]")
+        for (pl in players) sb.append(" | P ${pl.protocols.joinToString(",") { it.name + (if (it.compiled) "*" else "") }} D[${cs(pl.deck)}] H[${cs(pl.hand)}] T[${cs(pl.trash)}] " +
+            pl.lines.joinToString(" ") { "[${cs(it)}]" })
+        return sb.toString()
+    }
+
     fun rnd(): Double {
         seed += 0x6D2B79F5
         var t = seed

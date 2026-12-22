@@ -54,6 +54,8 @@ class Story {
         turnOwner = -1; mainPlay = -1
     }
 
+    fun catchUp(s: S) { lastEv = maxOf(lastEv, s.events.lastOrNull()?.id ?: 0) }
+
     fun feed(s: S) {
         val last = s.events.lastOrNull()?.id ?: 0
         if (lastEv < 0) { lastEv = if (s.turn <= 1) 0 else last } // a game opened again: don't replay the past
