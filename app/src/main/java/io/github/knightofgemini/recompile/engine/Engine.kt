@@ -655,6 +655,13 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
             } else s.log(s.who(p) + " has no possible action.")
         }
         if (s.winner != null) return
+        endTurn(p)
+    }
+
+    // The rest of p's turn after its action: clear cache, end phase, then the opponent's turn comes.
+    // (Also used by the AI to look ahead past its own play.)
+    suspend fun endTurn(p: Int) {
+        val o = 1 - p
         val hand = s.players[p].hand
         if (hand.size > 5) {
             if (s.uncovered { it.p == p && it.c.up && it.c.id == "spirit-0" }.isNotEmpty()) s.log("Spirit 0: cache check skipped.")

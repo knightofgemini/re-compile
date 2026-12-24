@@ -17,6 +17,8 @@ import androidx.lifecycle.lifecycleScope
 import io.github.knightofgemini.recompile.data.Importers
 import io.github.knightofgemini.recompile.data.Store
 import io.github.knightofgemini.recompile.data.Updates
+import io.github.knightofgemini.recompile.engine.Ai
+import io.github.knightofgemini.recompile.engine.Level
 import io.github.knightofgemini.recompile.engine.Cards
 import io.github.knightofgemini.recompile.engine.S
 import io.github.knightofgemini.recompile.game.GameController
@@ -244,7 +246,7 @@ class MainActivity : ComponentActivity() {
         if (d.done) { finishDraft(); return }
         if (online != null) return
         if (d.placing == 1) { d.place(1, Random.nextBoolean()); aiPickIfNeeded(); return }
-        if (d.turn == 1) lifecycleScope.launch { delay(550); d.pick(1, d.free().random()); aiPickIfNeeded() }
+        if (d.turn == 1) lifecycleScope.launch { delay(550); d.pick(1, Ai.draftPick(d.free(), Level.of(Store.aiLevel))); aiPickIfNeeded() }
     }
 
     private fun localPlace(swap: Boolean) {
@@ -278,13 +280,15 @@ class MainActivity : ComponentActivity() {
         game?.stop()
         val s = S.newGame(seed, protocols, first, names, control)
         val g = GameController(s, me, online, auto)
+        val level = saved?.level ?: Store.aiLevel
+        g.level = Level.of(level)
         if (online == null && !auto) {
             // games against the AI are saved at every choice; the save is removed when the game ends
             g.saver = { answers, at, digest ->
-                Store.saveGame(SavedGame(SavedGame.RULES, BuildConfig.APP_BUILD, seed, protocols, first, control, me, names, answers, at, digest).encode())
+                Store.saveGame(SavedGame(SavedGame.RULES, BuildConfig.APP_BUILD, seed, protocols, first, control, me, names, answers, at, digest, level).encode())
             }
             g.onFinished = { Store.saveGame(null) }
-            if (saved == null) Store.saveGame(SavedGame(SavedGame.RULES, BuildConfig.APP_BUILD, seed, protocols, first, control, me, names, emptyList(), 0, SavedGame.digest(s)).encode())
+            if (saved == null) Store.saveGame(SavedGame(SavedGame.RULES, BuildConfig.APP_BUILD, seed, protocols, first, control, me, names, emptyList(), 0, SavedGame.digest(s), level).encode())
         }
         saved?.let { g.restore(it) }
         motion.reset()

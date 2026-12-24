@@ -51,6 +51,7 @@ object Store {
         sound = prefs.getBoolean("sound", true)
         orientation = prefs.getString("orientation", "auto") ?: "auto"
         firstPref = prefs.getString("first", "r") ?: "r"
+        aiLevel = prefs.getString("aiLevel", "normal") ?: "normal"
         popupStyle = prefs.getString("popupStyle", "banner") ?: "banner"
         chainTrail = prefs.getBoolean("chainTrail", true)
         turnRecap = prefs.getBoolean("turnRecap", true)
@@ -80,6 +81,8 @@ object Store {
     fun bigPauseMs() = when (fxSpeed) { "slow" -> 2200L; "fast" -> 1000L; else -> 1600L }
     var sound by mutableStateOf(true)
     fun saveSound(v: Boolean) { sound = v; prefs.edit().putBoolean("sound", v).apply() }
+    var aiLevel by mutableStateOf("normal") // easy | normal | hard (engine.Level keys)
+    fun saveAiLevel(v: String) { aiLevel = v; prefs.edit().putString("aiLevel", v).apply() }
     fun saveFirst(v: String) { firstPref = v; prefs.edit().putString("first", v).apply() }
 
     // ---------- the game in progress against the AI (and its draft), so it survives the app being closed ----------

@@ -29,6 +29,8 @@ import io.github.knightofgemini.recompile.BuildConfig
 import io.github.knightofgemini.recompile.R
 import io.github.knightofgemini.recompile.data.Store
 import io.github.knightofgemini.recompile.engine.Cards
+import io.github.knightofgemini.recompile.engine.C
+import io.github.knightofgemini.recompile.engine.Level
 import io.github.knightofgemini.recompile.data.Importers
 
 const val TOTAL_IMAGES = 363
@@ -231,6 +233,13 @@ fun DraftSetup(onBack: () -> Unit, onStart: (random: Boolean) -> Unit) {
             Seg(listOf("0" to "Me", "1" to "Opponent", "r" to "Random"), Store.firstPref) { Store.saveFirst(it) }
             Text("Control phase", color = K.ink, fontWeight = FontWeight.Bold)
             Seg(listOf("1" to "On", "0" to "Off"), if (Store.control) "1" else "0") { Store.saveControl(it == "1") }
+            Text("AI level", color = K.ink, fontWeight = FontWeight.Bold)
+            Seg(Level.entries.map { it.key to it.label }, Store.aiLevel) { Store.saveAiLevel(it) }
+            Text(when (Level.of(Store.aiLevel)) {
+                Level.EASY -> "Often misses the best move. Drafts at random."
+                Level.NORMAL -> "Looks ahead to your next turn. Drafts the protocols that win most often."
+                Level.HARD -> "Looks ahead to your next turn and to your best answer. Always drafts the strongest protocol left."
+            } + " The AI never sees your hand, your deck or your face-down cards.", color = K.dim, fontSize = 12.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Btn("Start draft", Modifier.weight(1f), primary = true) { onStart(false) }
                 Btn("Random protocols", Modifier.weight(1f)) { onStart(true) }
@@ -241,6 +250,15 @@ fun DraftSetup(onBack: () -> Unit, onStart: (random: Boolean) -> Unit) {
 
 @Composable
 fun DraftBoard(d: DraftState, title: String, oppName: String, onBack: () -> Unit, onPlace: (Boolean) -> Unit = {}, onPick: (String) -> Unit) {
+    // a tap on a protocol opens its 6 cards; the pick is made from there (Pick button), so a stray tap picks nothing
+    var open by remember { mutableStateOf<String?>(null) }
+    open?.let { n ->
+        val taken = n in d.picks[0] || n in d.picks[1]
+        ProtocolSheet(n, canPick = !taken && d.turn == d.me,
+            note = when { n in d.picks[d.me] -> "You took this protocol."; taken -> "$oppName took this protocol."; d.turn != d.me -> "Not your pick yet."; else -> null },
+            onPick = { open = null; onPick(n) }, onClose = { open = null })
+    }
+    // the opponent's pick can come while a sheet is open: its Pick button then turns off by itself
     Page(title, onBack) {
         val placingMe = d.placing == d.me
         Text(
@@ -262,14 +280,13 @@ fun DraftBoard(d: DraftState, title: String, oppName: String, onBack: () -> Unit
         val cols = if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 900) 4 else 3
         for (row in Cards.protocols.chunked(cols)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (n in row) {
-                val ok = n !in taken && d.turn == d.me
                 val scan = Store.protocolScan(n)
                 val mine = n in d.picks[d.me]
                 val theirs = n in d.picks[1 - d.me]
                 val ring = if (mine) K.me else if (theirs) K.op else K.pc(n).copy(alpha = .4f)
                 Box(
                     Modifier.weight(1f).clip(K.shape).spectralPanel(K.pc(n), .20f).border(if (mine || theirs) 2.dp else 1.dp, ring, K.shape)
-                        .alpha(if (n in taken) 0.35f else 1f).clickable(enabled = ok) { onPick(n) },
+                        .alpha(if (n in taken) 0.35f else 1f).clickable { open = n },
                 ) {
                     if (scan != null) {
                         androidx.compose.foundation.Image(scan, n, Modifier.fillMaxWidth().aspectRatio(scan.width.toFloat() / scan.height),
@@ -288,6 +305,45 @@ fun DraftBoard(d: DraftState, title: String, oppName: String, onBack: () -> Unit
         }
         if (Store.cardScanCount > 0 && Cards.protocols.any { Store.protocolScan(it) == null })
             Text("Download the card images again in Card texts & images to see the protocol cards here.", color = K.dim, fontSize = 12.sp)
+    }
+}
+
+// The 6 cards of a protocol (scans if downloaded, otherwise the app's texts), with Pick and Back.
+@Composable
+fun ProtocolSheet(name: String, canPick: Boolean, note: String?, onPick: () -> Unit, onClose: () -> Unit) {
+    var zoom by remember { mutableStateOf<String?>(null) }
+    androidx.compose.ui.window.Dialog(onDismissRequest = { if (zoom != null) zoom = null else onClose() },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(K.bg.copy(alpha = .97f))) {
+            val cols = if (maxWidth >= 640.dp) 6 else 3
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).widthIn(max = 1100.dp).align(Alignment.TopCenter),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.size(6.dp, 30.dp).background(K.pc(name)))
+                    Column(Modifier.weight(1f)) {
+                        Text(name, color = K.ink, fontFamily = K.disp, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                        Text(K.tags[name] ?: "", color = K.dim, fontSize = 12.sp)
+                    }
+                }
+                Text("Tap a card to read it whole.", color = K.dim, fontSize = 12.sp)
+                val ids = Cards.list.filter { it.protocol == name }.sortedBy { it.value }.map { it.id }
+                for (row in ids.chunked(cols)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (id in row) Box(Modifier.weight(1f).aspectRatio(750f / 1050f).clip(RoundedCornerShape(8.dp)).border(1.dp, K.pc(name).copy(alpha = .5f), RoundedCornerShape(8.dp))
+                        .clickable { zoom = id }) { HandFace(C(0, id, 0, true)) }
+                    repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+                note?.let { Text(it, color = K.dim, fontSize = 13.sp) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Btn("Back", Modifier.weight(1f), onClick = onClose)
+                    Btn("Pick $name", Modifier.weight(1f), primary = true, enabled = canPick, onClick = onPick)
+                }
+            }
+            zoom?.let { id ->
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .75f)).clickable { zoom = null }.padding(16.dp), contentAlignment = Alignment.Center) {
+                    Column(Modifier.verticalScroll(rememberScrollState())) { ZoomCard(id, inHand = true, up = true, covered = false, foot = "Tap to close") }
+                }
+            }
+        }
     }
 }
 

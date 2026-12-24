@@ -14,10 +14,11 @@ import java.security.MessageDigest
 class SavedGame(
     val rules: Int, val build: Int, val seed: Int, val protocols: List<List<String>>, val first: Int, val control: Boolean,
     val me: Int, val names: List<String>, val answers: List<String>, val digestAt: Int, val digest: String,
+    val level: String = "normal", // AI level (line 14, added in phase 5; older saves have 13 lines and play Normal)
 ) {
     fun encode(): String = listOf(
         "recompile-save-1", rules, build, seed, protocols[0].joinToString(","), protocols[1].joinToString(","),
-        first, if (control) 1 else 0, me, names.joinToString("|"), digestAt, digest, answers.joinToString(";"),
+        first, if (control) 1 else 0, me, names.joinToString("|"), digestAt, digest, answers.joinToString(";"), level,
     ).joinToString("\n")
 
     companion object {
@@ -26,11 +27,11 @@ class SavedGame(
 
         fun decode(text: String?): SavedGame? = try {
             val f = text!!.split("\n")
-            require(f.size == 13 && f[0] == "recompile-save-1")
+            require((f.size == 13 || f.size == 14) && f[0] == "recompile-save-1")
             val pr = listOf(f[4].split(","), f[5].split(","))
             require(pr.all { it.size == 3 })
             SavedGame(f[1].toInt(), f[2].toInt(), f[3].toInt(), pr, f[6].toInt(), f[7] == "1", f[8].toInt(),
-                f[9].split("|"), if (f[12].isEmpty()) emptyList() else f[12].split(";"), f[10].toInt(), f[11])
+                f[9].split("|"), if (f[12].isEmpty()) emptyList() else f[12].split(";"), f[10].toInt(), f[11], f.getOrElse(13) { "normal" })
         } catch (_: Exception) { null }
 
         fun digest(s: S): String = MessageDigest.getInstance("SHA-256").digest(s.stateKey().toByteArray())

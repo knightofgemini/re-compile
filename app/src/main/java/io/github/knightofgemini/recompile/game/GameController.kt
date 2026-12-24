@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.knightofgemini.recompile.engine.Ai
 import io.github.knightofgemini.recompile.engine.Engine
+import io.github.knightofgemini.recompile.engine.Level
 import io.github.knightofgemini.recompile.engine.Play
 import io.github.knightofgemini.recompile.engine.Refresh
 import io.github.knightofgemini.recompile.engine.Req
@@ -40,6 +41,8 @@ class GameController(val s: S, val me: Int, private val online: Online?, private
     val isOnline get() = online != null
     val opp get() = 1 - me
     val outcome get() = Outcome.of(s.winner, me, finished, error)
+    // how strong the AI plays (games against the AI)
+    var level = Level.NORMAL
 
     // ---------- saving (games against the AI) ----------
     // Every answer of both players, in order; saved at each request and after each answer.
@@ -168,7 +171,7 @@ class GameController(val s: S, val me: Int, private val online: Online?, private
             pending = req; version++
             delay(1200)
             pending = null
-            return withContext(Dispatchers.Default) { Ai.choose(s, req) }
+            return withContext(Dispatchers.Default) { Ai.choose(s, req, level) }
         }
         if (req.player == me) {
             seenEv = s.evId // what happened before your choice was already seen
@@ -184,9 +187,13 @@ class GameController(val s: S, val me: Int, private val online: Online?, private
         if (online == null) {
             aiReq = req
             if (bigSince()) { version++; delay(io.github.knightofgemini.recompile.data.Store.bigPauseMs()) }
-            // a choice with only one possible answer needs no thinking time
-            if (!forced(req)) delay(io.github.knightofgemini.recompile.data.Store.oppThinkMs(req is Req.PlayReq))
-            val a = withContext(Dispatchers.Default) { Ai.choose(s, req) }
+            // a choice with only one possible answer needs no thinking time; the AI's own thinking counts in the pause
+            val t0 = System.currentTimeMillis()
+            val a = withContext(Dispatchers.Default) { Ai.choose(s, req, level) }
+            if (!forced(req)) {
+                val left = io.github.knightofgemini.recompile.data.Store.oppThinkMs(req is Req.PlayReq) - (System.currentTimeMillis() - t0)
+                if (left > 0) delay(left)
+            }
             aiReq = null
             return a
         }
