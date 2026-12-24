@@ -49,15 +49,17 @@ class MainActivity : ComponentActivity() {
     private var codexMsg by mutableStateOf<Pair<String, Boolean>?>(null)
     private var progress by mutableStateOf<Float?>(null)
     private var menuNotice by mutableStateOf<String?>(null)
+    private var settingsBack = "menu" // where Back from Settings goes
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Store.init(this)
+        Store.tablet = resources.configuration.smallestScreenWidthDp >= 600
         setContent { Root() }
         // a game or draft against the AI left open (the app was closed, or Android stopped it in the background)
         if (intent?.getStringExtra("demo") == null) restoreSaved(savedInstanceState?.getString("screen"))
         // Used by the emulator check (screenshots): demo=game starts a game where the AI also plays your side.
-        intent?.getStringExtra("style")?.let { Store.saveCardStyle(it) }
+        intent?.getStringExtra("style")?.let { Store.savePhoneStyle(it); Store.saveTabletStyle(it) }
         when (intent?.getStringExtra("demo")) {
             "game" -> { val a = Cards.protocols.shuffled(); startGame(listOf(a.take(3), a.subList(3, 6)), 0, 12345, true, 0, listOf("You", "AI"), null, auto = true) }
             "texts" -> screen = "texts"
@@ -138,6 +140,7 @@ class MainActivity : ComponentActivity() {
         val minDp = minOf(conf.screenWidthDp, conf.screenHeightDp)
         // tablets: scale the whole interface so cards, text and buttons are comfortable on a big screen
         val uiScale = if (minDp >= 600) (minDp / 700f).coerceIn(1f, 1.4f) else 1f
+        SideEffect { Store.tablet = minDp >= 600 }
         androidx.compose.runtime.CompositionLocalProvider(
             androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(base.density * uiScale, base.fontScale),
         ) {
@@ -154,7 +157,7 @@ class MainActivity : ComponentActivity() {
                     onTexts = { screen = "texts" },
                     onRules = { screen = "rules" },
                     updateStatus = updateStatus,
-                    onCheckUpdates = { checkUpdates(manual = true) },
+                    onSettings = { settingsBack = "menu"; screen = "settings" },
                 )
                 "setup" -> DraftSetup(onBack = { screen = "menu" }) { random -> startAiDraft(random) }
                 "draft" -> draft?.let { d ->
@@ -175,7 +178,8 @@ class MainActivity : ComponentActivity() {
                     onCodexClear = { Store.saveErrata(null, null); codexMsg = Pair("Official errata removed.", true) },
                 )
                 "rules" -> Rules { screen = "menu" }
-                "game" -> game?.let { g -> GameScreen(g, motion, onMenu = { screen = "menu" }, onNewGame = { newGameAfter(g) }) }
+                "settings" -> Settings(onBack = { screen = settingsBack }, updateStatus = updateStatus, onCheckUpdates = { checkUpdates(manual = true) })
+                "game" -> game?.let { g -> GameScreen(g, motion, onMenu = { screen = "menu" }, onNewGame = { newGameAfter(g) }, onSettings = { settingsBack = "game"; screen = "settings" }) }
             }
             update?.let { u ->
                 UpdateDialog(u.latest, Updates.build, onLater = { dismissed = u.latest; update = null }) {
@@ -190,6 +194,7 @@ class MainActivity : ComponentActivity() {
     private fun leaveScreen() {
         when (screen) {
             "draft", "online" -> { if (online == null && screen == "draft") Store.saveDraft(null); stopOnline(); draft = null; screen = "menu" }
+            "settings" -> screen = settingsBack
             else -> screen = "menu"
         }
     }

@@ -47,6 +47,56 @@ fun Page(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() 
     }
 }
 
+// The two rows of card styles for the table, for phones or for tablets
+@Composable
+fun CardStyleSeg(tablet: Boolean) {
+    val v = if (tablet) Store.tabletStyle else Store.phoneStyle
+    val save: (String) -> Unit = { if (tablet) Store.saveTabletStyle(it) else Store.savePhoneStyle(it) }
+    Seg(listOf("full" to "Full", "strip" to "Strip", "adaptive" to "Fit"), v, save)
+    Seg(listOf("native" to "Text", "line" to "Line", "tile" to "Tile"), v, save)
+}
+
+// All the app's options in one place (from the main menu, or from the game menu)
+@Composable
+fun Settings(onBack: () -> Unit, updateStatus: String?, onCheckUpdates: () -> Unit) {
+    Page("Settings", onBack) {
+        Section {
+            Text("Screen", color = K.ink, fontWeight = FontWeight.Bold)
+            Seg(listOf("auto" to "Auto", "portrait" to "Portrait", "landscape" to "Landscape"), Store.orientation) { Store.saveOrientation(it) }
+            Text("Table", color = K.ink, fontWeight = FontWeight.Bold)
+            Seg(listOf("3d" to "3D", "flat" to "Flat"), if (Store.view3d) "3d" else "flat") { Store.saveView3d(it == "3d") }
+            Text("Vibration", color = K.ink, fontWeight = FontWeight.Bold)
+            Seg(listOf("on" to "On", "off" to "Off"), if (Store.haptics) "on" else "off") { Store.saveHaptics(it == "on") }
+        }
+        Section {
+            Text("Cards on the table", color = K.ink, fontWeight = FontWeight.Bold)
+            if (Store.hasScans) {
+                Text("Phone", color = K.dim, fontSize = 13.sp)
+                CardStyleSeg(false)
+                Text("Tablet", color = K.dim, fontSize = 13.sp)
+                CardStyleSeg(true)
+            } else Text("Styles are available once the card images are downloaded (Card texts & images).", color = K.dim, fontSize = 13.sp)
+        }
+        Section {
+            Text("Effects", color = K.ink, fontWeight = FontWeight.Bold)
+            Text("Card played / effect popup", color = K.dim, fontSize = 13.sp)
+            Seg(listOf("banner" to "Banner", "bubble" to "Bubble", "off" to "Off"), Store.popupStyle) { Store.savePopupStyle(it) }
+            Text("Effect chains (bar, step numbers, arrows)", color = K.dim, fontSize = 13.sp)
+            Seg(listOf("on" to "Show", "off" to "Hide"), if (Store.chainTrail) "on" else "off") { Store.saveChainTrail(it == "on") }
+            Text("Opponent's turn recap", color = K.dim, fontSize = 13.sp)
+            Seg(listOf("on" to "Show", "off" to "Hide"), if (Store.turnRecap) "on" else "off") { Store.saveTurnRecap(it == "on") }
+            Text("Effect speed", color = K.dim, fontSize = 13.sp)
+            Seg(listOf("slow" to "Slow", "normal" to "Normal", "fast" to "Fast"), Store.fxSpeed) { Store.saveFxSpeed(it) }
+        }
+        Section {
+            Text("Updates", color = K.ink, fontWeight = FontWeight.Bold)
+            Text(if (BuildConfig.APP_BUILD > 0) "Build ${BuildConfig.APP_BUILD}" else "Test build", color = K.dim, fontSize = 13.sp)
+            updateStatus?.let { Text(it, color = K.dim, fontSize = 13.sp) }
+            Btn("Check for updates", Modifier.fillMaxWidth(), onClick = onCheckUpdates)
+        }
+    }
+}
+
 @Composable
 fun Section(content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth().clip(K.panelShape).spectralPanel().border(1.dp, K.line, K.panelShape).padding(14.dp),
@@ -54,7 +104,7 @@ fun Section(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-fun Menu(hasGame: Boolean, onResume: () -> Unit, onAi: () -> Unit, onOnline: () -> Unit, onTexts: () -> Unit, onRules: () -> Unit, updateStatus: String?, onCheckUpdates: () -> Unit,
+fun Menu(hasGame: Boolean, onResume: () -> Unit, onAi: () -> Unit, onOnline: () -> Unit, onTexts: () -> Unit, onRules: () -> Unit, updateStatus: String?, onSettings: () -> Unit,
          hasDraft: Boolean = false, onResumeDraft: () -> Unit = {}, notice: String? = null) {
     BoxWithConstraints(Modifier.fillMaxSize().prismBackdrop().systemBarsPadding()) {
         val wide = maxWidth > maxHeight && maxWidth >= 600.dp
@@ -67,11 +117,11 @@ fun Menu(hasGame: Boolean, onResume: () -> Unit, onAi: () -> Unit, onOnline: () 
                 Row(Modifier.fillMaxWidth().widthIn(max = 1080.dp), horizontalArrangement = Arrangement.spacedBy(20.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     MenuHero(Modifier.weight(1f).heightIn(min = 260.dp).aspectRatio(1.15f))
-                    MenuActions(hasGame, onResume, hasDraft, onResumeDraft, notice, onAi, onOnline, onTexts, onRules, updateStatus, onCheckUpdates, Modifier.weight(1f))
+                    MenuActions(hasGame, onResume, hasDraft, onResumeDraft, notice, onAi, onOnline, onTexts, onRules, updateStatus, onSettings, Modifier.weight(1f))
                 }
             } else {
                 MenuHero(Modifier.widthIn(max = 460.dp).fillMaxWidth().aspectRatio(1.38f))
-                MenuActions(hasGame, onResume, hasDraft, onResumeDraft, notice, onAi, onOnline, onTexts, onRules, updateStatus, onCheckUpdates, Modifier.widthIn(max = 460.dp).fillMaxWidth())
+                MenuActions(hasGame, onResume, hasDraft, onResumeDraft, notice, onAi, onOnline, onTexts, onRules, updateStatus, onSettings, Modifier.widthIn(max = 460.dp).fillMaxWidth())
             }
         }
     }
@@ -93,7 +143,7 @@ private fun MenuHero(modifier: Modifier) {
 }
 
 @Composable
-private fun MenuActions(hasGame: Boolean, onResume: () -> Unit, hasDraft: Boolean, onResumeDraft: () -> Unit, notice: String?, onAi: () -> Unit, onOnline: () -> Unit, onTexts: () -> Unit, onRules: () -> Unit, updateStatus: String?, onCheckUpdates: () -> Unit, modifier: Modifier) {
+private fun MenuActions(hasGame: Boolean, onResume: () -> Unit, hasDraft: Boolean, onResumeDraft: () -> Unit, notice: String?, onAi: () -> Unit, onOnline: () -> Unit, onTexts: () -> Unit, onRules: () -> Unit, updateStatus: String?, onSettings: () -> Unit, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         notice?.let { Text(it, color = K.op, fontSize = 13.sp, modifier = Modifier.fillMaxWidth()) }
         if (hasGame) Btn("Resume game", Modifier.fillMaxWidth(), primary = true, onClick = onResume)
@@ -102,17 +152,13 @@ private fun MenuActions(hasGame: Boolean, onResume: () -> Unit, hasDraft: Boolea
         ModeTile("Play online", "Create or join a room", K.violet, onOnline)
         Btn("Card texts & images", Modifier.fillMaxWidth(), onClick = onTexts)
         Btn("How to play", Modifier.fillMaxWidth(), onClick = onRules)
-        Btn("Check for updates", Modifier.fillMaxWidth(), onClick = onCheckUpdates)
-        updateStatus?.let { Text(it, color = K.dim, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) }
-        Column(Modifier.fillMaxWidth().clip(K.panelShape).spectralPanel().border(1.dp, K.line, K.panelShape).padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Screen", color = K.dim, fontSize = 12.sp)
-            Seg(listOf("auto" to "Auto", "portrait" to "Portrait", "landscape" to "Landscape"), Store.orientation) { Store.saveOrientation(it) }
+        Btn("Settings", Modifier.fillMaxWidth(), onClick = onSettings)
+        Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 (if (Store.hasScans) "Card scans in use. " else "") + (if (Store.originals != null) "Original card texts loaded." else "Using built-in placeholder texts."),
                 color = K.dim, fontSize = 12.sp,
             )
-            Text(if (BuildConfig.APP_BUILD > 0) "Build ${BuildConfig.APP_BUILD}" else "Test build", color = K.dim, fontSize = 11.sp)
+            Text((if (BuildConfig.APP_BUILD > 0) "Build ${BuildConfig.APP_BUILD}" else "Test build") + (updateStatus?.let { " · $it" } ?: ""), color = K.dim, fontSize = 11.sp)
         }
     }
 }
@@ -301,7 +347,7 @@ fun Rules(onBack: () -> Unit) {
         RP("Dimmed or struck-through zones are currently off. A glowing card is the one whose effect is happening, and its zone lights up.")
         RH("Optional: no Control"); RP("Before the draft you can switch the Control phase off: nobody takes the Control token and protocols are never rearranged by it.")
         RH("Compiling"); RP("All cards in that line (both sides) are deleted and your protocol flips to Compiled. Compiling it again draws the top card of the opponent's deck. With Control, you may rearrange protocols when you compile or refresh.")
-        RH("On this screen"); RP("Tap any card to zoom in (press and hold while choosing a target). To play, pick face up or face down, then drag a card from your hand onto a highlighted line, or tap the card and then the line.")
+        RH("On this screen"); RP("Tap any card to zoom in (press and hold while choosing a target). To play, drag a card from your hand onto a lit line: the upper half plays it face-up, the lower half face-down. Or tap the card, pick face up or face down, then tap the line. While you choose, the line totals show what the move would make them (6→11). If a move isn't allowed, the panel says why. To delete, flip or return a card, tap it, then Confirm.")
     }
 }
 

@@ -202,4 +202,57 @@ class EngineTest {
         }
         assertTrue("engine answers forced cards/lines/hands itself: $seen", (seen.keys - setOf("PlayReq", "Choice")).isEmpty())
     }
+
+    // The reason given for a refused play always agrees with the rules the engine applies.
+    @Test fun whyNotAgreesWithLegalPlays() {
+        var checked = 0
+        for (i in 1..150) {
+            val r = Random(i)
+            val s = S.newGame(i, protos(r), i % 2, listOf("A", "B"), true)
+            var steps = 0
+            runSync {
+                Engine(s) { req ->
+                    check(++steps < 20000)
+                    val p = req.player
+                    for ((fdo, ex) in listOf(false to -1, true to 1, false to 0)) {
+                        val legal = s.legalPlays(p, fdo, ex).toSet()
+                        for (c in s.players[p].hand) for (l in 0..2) for (up in listOf(true, false)) {
+                            val ok = Play(c.uid, l, up) in legal
+                            val why = s.whyNot(p, c.uid, l, up, fdo, ex)
+                            assertEquals("seed $i ${c.id} line $l up=$up: $why", ok, why == null)
+                            checked++
+                        }
+                    }
+                    Ai.random(s, req, r)
+                }.game()
+            }
+        }
+        assertTrue(checked > 1000)
+    }
+
+    // A preview works on a copy: the game itself doesn't change, and the totals are the ones the play gives.
+    @Test fun previewsDontTouchTheGame() {
+        for (i in 1..100) {
+            val r = Random(i)
+            val s = S.newGame(i, protos(r), i % 2, listOf("A", "B"), true)
+            var steps = 0
+            runSync {
+                Engine(s) { req ->
+                    check(++steps < 20000)
+                    val before = s.stateKey()
+                    if (req is Req.PlayReq) for (pl in req.plays) {
+                        val t = s.afterPlay(req.player, pl.uid, pl.line, pl.up)
+                        if (!pl.up) assertTrue(t.total(req.player, pl.line) >= s.total(req.player, pl.line))
+                        assertEquals(s.players[req.player].hand.size - 1, t.players[req.player].hand.size)
+                    }
+                    for (f in s.field().filter { !it.covered }) for (l in 0..2) if (l != f.l) {
+                        val t = s.afterShift(f.c.uid, l)
+                        assertEquals(s.players[f.p].lines[f.l].size - 1, t.players[f.p].lines[f.l].size)
+                    }
+                    assertEquals("a preview changed the game", before, s.stateKey())
+                    Ai.random(s, req, r)
+                }.game()
+            }
+        }
+    }
 }

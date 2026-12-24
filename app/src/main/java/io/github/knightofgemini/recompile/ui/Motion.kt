@@ -31,6 +31,7 @@ class Motion {
     class Drag(val uid: Int, val start: Rect, val grab: Offset) {
         var offset by mutableStateOf(Offset.Zero)
         var over by mutableStateOf<Int?>(null)
+        var overUp by mutableStateOf(true) // over the upper half of the line (face-up) or the lower one (face-down)
     }
 
     var root = Offset.Zero
@@ -159,6 +160,14 @@ class Motion {
         val d = drag ?: return null
         val c = d.start.topLeft + d.grab + d.offset
         return colRects.entries.firstOrNull { it.value.contains(c) }?.key
+    }
+
+    // upper half of the line under the finger = face-up, lower half = face-down; null when not over a line
+    fun dropUp(): Boolean? {
+        val d = drag ?: return null
+        val c = d.start.topLeft + d.grab + d.offset
+        val r = colRects.values.firstOrNull { it.contains(c) } ?: return null
+        return c.y < r.center.y
     }
 
     fun forgetHand(keep: Set<Int>) { hand.keys.retainAll(keep) }

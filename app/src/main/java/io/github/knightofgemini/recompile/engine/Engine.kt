@@ -187,6 +187,40 @@ class S(
 
     fun compilable(p: Int) = (0..2).filter { val t = total(p, it); t >= 10 && t > total(1 - p, it) }
 
+    // Why player p can't play hand card uid in line l with that face, in the player's words; null = allowed.
+    // Mirrors legalPlays() (a test checks that the two always agree).
+    fun whyNot(p: Int, uid: Int, l: Int, up: Boolean, faceDownOnly: Boolean = false, excludeLine: Int = -1): String? {
+        val o = 1 - p
+        val c = players[p].hand.firstOrNull { it.uid == uid } ?: return "That card isn't in your hand"
+        if (l == excludeLine) return "This effect plays the card in another line"
+        val ot = topOf(o, l)
+        if (ot != null && ot.up && ot.id == "plague-0") return "Plague 0 blocks every play in this line"
+        if (up) {
+            if (faceDownOnly) return "This effect plays the card face-down"
+            if (hasUp(o, "psychic-1")) return "Psychic 1: you can only play cards face-down"
+            val pr = c.def.protocol
+            if (!hasUp(p, "spirit-1") && pr != protoAt(p, l) && pr != protoAt(o, l)) return "Face-up, $pr cards go only in a $pr line (yours or the opponent's)"
+        } else if (hasUp(o, "metal-2", l)) return "Metal 2 blocks face-down plays in this line"
+        return null
+    }
+
+    // ---------- previews: the certain result of a move, on a copy (no text resolves, nothing hidden is used) ----------
+    fun afterPlay(p: Int, uid: Int, l: Int, up: Boolean): S {
+        val t = copy()
+        val c = t.players[p].hand.firstOrNull { it.uid == uid } ?: return t
+        t.players[p].hand.remove(c); c.up = up
+        t.players[p].lines[l].add(c)
+        return t
+    }
+
+    fun afterShift(uid: Int, toLine: Int): S {
+        val t = copy()
+        val f = t.find(uid) ?: return t
+        t.players[f.p].lines[f.l].removeAt(f.i)
+        t.players[f.p].lines[toLine].add(f.c)
+        return t
+    }
+
     companion object {
         fun newGame(seed: Int, protocols: List<List<String>>, first: Int, names: List<String>, control: Boolean): S {
             val players = ArrayList<P>()

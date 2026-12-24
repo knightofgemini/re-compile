@@ -23,7 +23,12 @@ object Store {
 
     var control by mutableStateOf(true)
     var view3d by mutableStateOf(true)
-    var cardStyle by mutableStateOf("native") // full | strip | adaptive | native | line | tile
+    // cards on the table: one style for phones, one for tablets (full | strip | adaptive | native | line | tile)
+    var phoneStyle by mutableStateOf("native")
+    var tabletStyle by mutableStateOf("native")
+    var tablet by mutableStateOf(false)        // set by the screen: the smaller side is 600 dp or more
+    val cardStyle: String get() = if (tablet) tabletStyle else phoneStyle
+    var haptics by mutableStateOf(true)        // short vibrations when you pick, play or can't play
     var orientation by mutableStateOf("auto") // auto | portrait | landscape
     var firstPref by mutableStateOf("r")      // 0 me | 1 opponent | r random
     var popupStyle by mutableStateOf("banner") // banner | bubble | off: what a card played or an effect shows on screen
@@ -39,7 +44,10 @@ object Store {
         ctx = c.applicationContext
         control = prefs.getBoolean("control", true)
         view3d = prefs.getBoolean("view3d", true)
-        cardStyle = prefs.getString("cardStyle", "native") ?: "native"
+        phoneStyle = prefs.getString("cardStyle", "native") ?: "native"
+        // tablets start from the style chosen so far, until one is picked for them
+        tabletStyle = prefs.getString("cardStyleTablet", null) ?: phoneStyle
+        haptics = prefs.getBoolean("haptics", true)
         orientation = prefs.getString("orientation", "auto") ?: "auto"
         firstPref = prefs.getString("first", "r") ?: "r"
         popupStyle = prefs.getString("popupStyle", "banner") ?: "banner"
@@ -51,7 +59,11 @@ object Store {
         loadScans()
     }
 
-    fun saveCardStyle(v: String) { cardStyle = v; prefs.edit().putString("cardStyle", v).apply() }
+    // the style of the device in use
+    fun saveCardStyle(v: String) = if (tablet) saveTabletStyle(v) else savePhoneStyle(v)
+    fun savePhoneStyle(v: String) { phoneStyle = v; prefs.edit().putString("cardStyle", v).apply() }
+    fun saveTabletStyle(v: String) { tabletStyle = v; prefs.edit().putString("cardStyleTablet", v).apply() }
+    fun saveHaptics(v: Boolean) { haptics = v; prefs.edit().putBoolean("haptics", v).apply() }
     fun saveView3d(v: Boolean) { view3d = v; prefs.edit().putBoolean("view3d", v).apply() }
     fun saveControl(v: Boolean) { control = v; prefs.edit().putBoolean("control", v).apply() }
     fun saveOrientation(v: String) { orientation = v; prefs.edit().putString("orientation", v).apply() }
