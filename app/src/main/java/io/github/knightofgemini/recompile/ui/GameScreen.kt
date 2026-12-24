@@ -79,7 +79,9 @@ private class UiState {
 }
 
 @Composable
-fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame: () -> Unit, onSettings: () -> Unit = {}) {
+fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame: () -> Unit, onSettings: () -> Unit = {},
+               onReplay: (() -> Unit)? = null, onCloseReplay: (() -> Unit)? = null) {
+    val replay = onCloseReplay != null
     val s = g.s
     val v = g.version
     val ui = remember(g) { UiState() }
@@ -97,7 +99,12 @@ fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame:
         if (req is Req.Reveal) { delay(300); ui.sheet = "reveal" }
         else if (ui.sheet == "reveal") ui.sheet = null
     }
-    LaunchedEffect(g.finished) { if (g.finished) { delay(900); ui.sheet = "over" } }
+    LaunchedEffect(g.finished) {
+        if (!g.finished) return@LaunchedEffect
+        if (replay) { delay(1500); onCloseReplay?.invoke(); return@LaunchedEffect } // the replayed turn is over: back to the game
+        when (g.outcome) { io.github.knightofgemini.recompile.game.Outcome.WIN -> Sfx.play("win"); io.github.knightofgemini.recompile.game.Outcome.LOSS -> Sfx.play("lose"); else -> {} }
+        delay(900); ui.sheet = "over"
+    }
     SideEffect { motion.step(s, v, scope, false) }
     val src = (req ?: g.aiReq)?.source
 
@@ -111,7 +118,7 @@ fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame:
         if (tablet && landscape) {
             // tablet in landscape: the board takes the whole height; the hand is on the right, the log is one line at the bottom
             Column(Modifier.fillMaxSize().systemBarsPadding()) {
-                Header(g, ui)
+                if (replay) ReplayBar(g, onCloseReplay!!) else Header(g, ui)
                 Row(Modifier.weight(1f).fillMaxWidth()) {
                     Column(Modifier.weight(1f).fillMaxHeight()) {
                         InfoBar(g, top = true, motion)
@@ -119,7 +126,7 @@ fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame:
                         InfoBar(g, top = false, motion)
                     }
                     Column(Modifier.width(310.dp).fillMaxHeight().spectralPanel(K.me, .06f)) {
-                        RecapStrip(motion)
+                        if (!replay) RecapStrip(motion, onReplay)
                         ChainList(motion)
                         Panel(g, ui, src, motion) { answer(it) }
                         // the card you selected stays readable here (no popup over the table), with the latest moves
@@ -132,24 +139,24 @@ fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame:
         } else if (landscape) {
             Row(Modifier.fillMaxSize().systemBarsPadding()) {
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    Header(g, ui)
+                    if (replay) ReplayBar(g, onCloseReplay!!) else Header(g, ui)
                     InfoBar(g, top = true, motion)
                     Board(g, ui, motion, src, Modifier.weight(1f), scans = Store.hasScans, narrow = true) { answer(it) }
                     InfoBar(g, top = false, motion)
                 }
                 Column(Modifier.width(if (wide) 280.dp else 240.dp).fillMaxHeight().spectralPanel(K.me, .06f)) {
-                    RecapStrip(motion)
+                    if (!replay) RecapStrip(motion, onReplay)
                     Panel(g, ui, src, motion) { answer(it) }
                     HandArea(g, ui, motion, horizontal = false, modifier = Modifier.weight(1f)) { answer(it) }
                 }
             }
         } else {
             Column(Modifier.fillMaxSize().systemBarsPadding()) {
-                Header(g, ui)
+                if (replay) ReplayBar(g, onCloseReplay!!) else Header(g, ui)
                 InfoBar(g, top = true, motion)
                 Board(g, ui, motion, src, Modifier.weight(1f), scans = Store.hasScans, narrow = false, big = tablet) { answer(it) }
                 InfoBar(g, top = false, motion)
-                RecapStrip(motion)
+                if (!replay) RecapStrip(motion, onReplay)
                 Panel(g, ui, src, motion) { answer(it) }
                 HandArea(g, ui, motion, horizontal = true, modifier = Modifier.height(if (tablet) 210.dp else if (Store.hasScans) 176.dp else 172.dp), big = tablet) { answer(it) }
             }
@@ -165,6 +172,17 @@ fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame:
         ui.zoomHand?.let { id -> ZoomOverlay(g, null, id) { ui.zoomHand = null } }
         Sheets(g, ui, onMenu, onNewGame, onSettings) { answer(it) }
         if (tick < 0) Text("") // keeps tick read
+    }
+}
+
+// In place of the header while the opponent's last turn is replayed
+@Composable
+private fun ReplayBar(g: GameController, close: () -> Unit) {
+    Row(Modifier.fillMaxWidth().spectralPanel(K.violet, .22f).border(1.dp, K.violet.copy(alpha = .6f)).padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("▶ REPLAY", color = K.violet, fontFamily = K.disp, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        Text(if (g.replayDone) "End of the turn" else "Opponent's last turn", Modifier.weight(1f), color = K.ink, fontSize = 13.sp, maxLines = 1)
+        Btn("Close", Modifier.width(88.dp), compact = true, onClick = close)
     }
 }
 
@@ -820,6 +838,7 @@ private fun Panel(g: GameController, ui: UiState, src: io.github.knightofgemini.
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             src?.let { SourceChip(g, it) }
             val text = when {
+                g.isReplay && g.replayDone -> "End of the replayed turn."
                 g.outcome == io.github.knightofgemini.recompile.game.Outcome.INTERRUPTED -> "Match interrupted. This match doesn't count."
                 s.winner != null -> if (s.winner == g.me) "You win!" else if (s.winner == -1) "Game stopped." else "The opponent wins."
                 req is Req.Card && ui.target != null -> req.prompt + " — Confirm, or tap another card to change"

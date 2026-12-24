@@ -67,6 +67,8 @@ fun Settings(onBack: () -> Unit, updateStatus: String?, onCheckUpdates: () -> Un
             Seg(listOf("3d" to "3D", "flat" to "Flat"), if (Store.view3d) "3d" else "flat") { Store.saveView3d(it == "3d") }
             Text("Vibration", color = K.ink, fontWeight = FontWeight.Bold)
             Seg(listOf("on" to "On", "off" to "Off"), if (Store.haptics) "on" else "off") { Store.saveHaptics(it == "on") }
+            Text("Sounds", color = K.ink, fontWeight = FontWeight.Bold)
+            Seg(listOf("on" to "On", "off" to "Off"), if (Store.sound) "on" else "off") { Store.saveSound(it == "on") }
         }
         Section {
             Text("Cards on the table", color = K.ink, fontWeight = FontWeight.Bold)

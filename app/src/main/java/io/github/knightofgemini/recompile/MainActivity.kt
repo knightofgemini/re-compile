@@ -50,11 +50,15 @@ class MainActivity : ComponentActivity() {
     private var progress by mutableStateOf<Float?>(null)
     private var menuNotice by mutableStateOf<String?>(null)
     private var settingsBack = "menu" // where Back from Settings goes
+    // replay of the opponent's last turn: its own copy of the game and its own animations
+    private var replayG by mutableStateOf<GameController?>(null)
+    private val replayMotion = Motion()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Store.init(this)
         Store.tablet = resources.configuration.smallestScreenWidthDp >= 600
+        Sfx.init(this)
         setContent { Root() }
         // a game or draft against the AI left open (the app was closed, or Android stopped it in the background)
         if (intent?.getStringExtra("demo") == null) restoreSaved(savedInstanceState?.getString("screen"))
@@ -134,7 +138,7 @@ class MainActivity : ComponentActivity() {
         val pickTts = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { importTts(it) } }
         val pickTexts = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { importTextsFile(it) } }
         val pickCodex = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { importCodex(it) } }
-        BackHandler(enabled = screen != "menu") { leaveScreen() }
+        BackHandler(enabled = screen != "menu" || replayG != null) { leaveScreen() }
         val conf = androidx.compose.ui.platform.LocalConfiguration.current
         val base = androidx.compose.ui.platform.LocalDensity.current
         val minDp = minOf(conf.screenWidthDp, conf.screenHeightDp)
@@ -179,7 +183,12 @@ class MainActivity : ComponentActivity() {
                 )
                 "rules" -> Rules { screen = "menu" }
                 "settings" -> Settings(onBack = { screen = settingsBack }, updateStatus = updateStatus, onCheckUpdates = { checkUpdates(manual = true) })
-                "game" -> game?.let { g -> GameScreen(g, motion, onMenu = { screen = "menu" }, onNewGame = { newGameAfter(g) }, onSettings = { settingsBack = "game"; screen = "settings" }) }
+                "game" -> game?.let { g ->
+                    val r = replayG
+                    if (r != null) GameScreen(r, replayMotion, onMenu = {}, onNewGame = {}, onCloseReplay = { closeReplay() })
+                    else GameScreen(g, motion, onMenu = { screen = "menu" }, onNewGame = { newGameAfter(g) }, onSettings = { settingsBack = "game"; screen = "settings" },
+                        onReplay = { startReplay(g) })
+                }
             }
             update?.let { u ->
                 UpdateDialog(u.latest, Updates.build, onLater = { dismissed = u.latest; update = null }) {
@@ -191,7 +200,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun startReplay(g: GameController) {
+        val r = g.replayOfLastTurn() ?: return
+        replayMotion.reset()
+        replayG = r
+        r.start(lifecycleScope) // replays the game up to that turn at once, then shows the turn
+        replayMotion.catchUpTo(r.replayStartEv)
+    }
+
+    private fun closeReplay() { replayG?.stop(); replayG = null }
+
     private fun leaveScreen() {
+        if (replayG != null) { closeReplay(); return }
         when (screen) {
             "draft", "online" -> { if (online == null && screen == "draft") Store.saveDraft(null); stopOnline(); draft = null; screen = "menu" }
             "settings" -> screen = settingsBack

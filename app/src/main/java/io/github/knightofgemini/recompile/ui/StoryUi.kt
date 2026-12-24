@@ -290,9 +290,9 @@ fun ChainList(motion: Motion) {
     }
 }
 
-// What the opponent did on their turn, shown when yours starts. Replay shows the popups again.
+// What the opponent did on their turn, shown when yours starts. Replay plays that turn again on the table.
 @Composable
-fun RecapStrip(motion: Motion) {
+fun RecapStrip(motion: Motion, onReplay: (() -> Unit)? = null) {
     val story = motion.story
     if (!Store.turnRecap || !story.showRecap || story.recap.isEmpty()) return
     Column(
@@ -302,7 +302,7 @@ fun RecapStrip(motion: Motion) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("LAST TURN", color = K.violet, fontFamily = K.disp, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
             Text("${story.oppName}'s turn · ${story.recap.size} step${if (story.recap.size == 1) "" else "s"}", Modifier.weight(1f), color = K.dim, fontSize = 12.sp, maxLines = 1)
-            Btn("▶ Replay", compact = true) { story.replay() }
+            Btn("▶ Replay", compact = true) { onReplay?.invoke() ?: story.replay() }
             Btn("✕", Modifier.width(44.dp), compact = true) { story.showRecap = false }
         }
         val scroll = rememberScrollState()

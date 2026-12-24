@@ -69,6 +69,8 @@ class Motion {
     fun reset() { story.reset(); resetMotion() }
     // a saved game was just rebuilt: what happened before is not animated again
     fun catchUp(s: S) { lastEv = maxOf(lastEv, s.events.lastOrNull()?.id ?: 0); story.catchUp(s) }
+    // a turn replay: events up to id are the past, the ones after it are shown
+    fun catchUpTo(id: Int) { lastEv = maxOf(lastEv, id); story.catchUpTo(id) }
     private fun resetMotion() { board.clear(); hand.clear(); prevBoard.clear(); prevHand.clear(); moves.clear(); ghosts.clear(); lastEv = 0; version = -1 }
 
     // Called once per game step, before the new board is laid out.
@@ -103,17 +105,25 @@ class Motion {
         var k = 0
         for (e in evs) {
             when (e.t) {
-                "flip" -> flipTokens[e.uid] = (flipTokens[e.uid] ?: 0) + 1
+                "flip" -> { flipTokens[e.uid] = (flipTokens[e.uid] ?: 0) + 1; Sfx.once("flip") }
+                "play" -> Sfx.once("play")
+                "draw", "discard" -> Sfx.once("draw")
+                "shift" -> Sfx.once("move")
                 "activate" -> glowTokens[e.uid] = Pair((glowTokens[e.uid]?.first ?: 0) + 1, e.zone)
                 "delete", "return" -> {
+                    Sfx.once(if (e.t == "delete") "delete" else "move")
                     val ps = if (e.p == -1) listOf(0, 1) else listOf(e.p)
                     for (p in ps) { val key = p * 3 + e.l; colFlash[key] = Pair((colFlash[key]?.first ?: 0) + 1, e.t == "delete") }
                 }
-                "compile" -> { compileFlash[e.l] = (compileFlash[e.l] ?: 0) + 1; toast = Triple(++k + v * 10, if (e.p == me) "COMPILED!" else "OPPONENT COMPILED", e.p == me) }
-                "turn" -> if (evs.none { it.t == "compile" }) toast = Triple(++k + v * 10, if (e.p == me) "YOUR TURN" else "OPPONENT'S TURN", e.p == me)
-                "control" -> toast = Triple(++k + v * 10, if (e.p == me) "CONTROL: YOU" else "CONTROL: OPPONENT", e.p == me)
+                "compile" -> { Sfx.once("compile"); compileFlash[e.l] = (compileFlash[e.l] ?: 0) + 1; toast = Triple(++k + v * 10, if (e.p == me) "COMPILED!" else "OPPONENT COMPILED", e.p == me) }
+                "turn" -> if (evs.none { it.t == "compile" }) {
+                    if (e.p == me) Sfx.once("turn")
+                    toast = Triple(++k + v * 10, if (e.p == me) "YOUR TURN" else "OPPONENT'S TURN", e.p == me)
+                }
+                "control" -> { Sfx.once("control"); toast = Triple(++k + v * 10, if (e.p == me) "CONTROL: YOU" else "CONTROL: OPPONENT", e.p == me) }
             }
         }
+        Sfx.flush()
         board.keys.retainAll(curBoard.keys)
         hand.keys.retainAll(myHand)
         tick++

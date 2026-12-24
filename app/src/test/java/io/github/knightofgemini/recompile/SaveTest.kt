@@ -135,4 +135,48 @@ class SaveTest {
         assertNull(DraftState.decode("recompile-draft-1\n0\n0\np:0:Nothing"))
         assertTrue(DraftState.decode(null) == null)
     }
+
+    // The turn replay: replaying the recorded answers on a fresh copy of the start reaches the beginning of any turn
+    // in exactly the state the real game had then.
+    @Test fun replayReachesAnyTurnStart() {
+        for (seed in 1..25) {
+            val r = Random(seed * 31)
+            val a = Cards.protocols.shuffled(r)
+            val protos = listOf(a.take(3), a.subList(3, 6))
+            val s = S.newGame(seed, protos, seed % 2, listOf("You", "AI"), true)
+            val initial = s.copy()
+            val answers = ArrayList<String>()
+            val atTurn = HashMap<Int, String>()
+            var steps = 0
+            runSync {
+                Engine(s) { req ->
+                    check(++steps < 20000)
+                    if (req is Req.Reveal) return@Engine true
+                    val ans = Ai.random(s, req, r); answers.add(GameController.encode(req, ans)); ans
+                }.also { e -> e.onTurn = { atTurn[s.turn] = s.stateKey() } }.game()
+            }
+            for (t in listOf(2, atTurn.size / 2, atTurn.size - 1).filter { it >= 2 }.distinct()) {
+                val c = initial.copy()
+                var k = 0
+                var seen: String? = null
+                try {
+                    runSync {
+                        Engine(c) { req -> if (req is Req.Reveal) true else GameController.decode(req, answers[k++]) }
+                            .also { e -> e.onTurn = { if (c.turn == t) { seen = c.stateKey(); throw Stop() } } }.game()
+                    }
+                } catch (_: Stop) {}
+                assertEquals("seed $seed turn $t", atTurn[t], seen)
+            }
+        }
+    }
+
+    @Test fun longPausesOnlyForWhatMatters() {
+        fun ev(id: Int, t: String) = Ev(id, t)
+        val evs = listOf(ev(1, "play"), ev(2, "activate"), ev(3, "flip"), ev(4, "delete"), ev(5, "draw"), ev(6, "compile"), ev(7, "control"))
+        assertTrue(!GameController.bigEvents(evs.take(3), 0))
+        assertTrue(GameController.bigEvents(evs, 0))
+        assertTrue(!GameController.bigEvents(evs.take(5), 4))
+        assertTrue(GameController.bigEvents(evs, 6))
+        assertTrue(!GameController.bigEvents(evs, 7))
+    }
 }

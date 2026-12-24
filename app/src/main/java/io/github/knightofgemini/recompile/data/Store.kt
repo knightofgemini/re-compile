@@ -48,6 +48,7 @@ object Store {
         // tablets start from the style chosen so far, until one is picked for them
         tabletStyle = prefs.getString("cardStyleTablet", null) ?: phoneStyle
         haptics = prefs.getBoolean("haptics", true)
+        sound = prefs.getBoolean("sound", true)
         orientation = prefs.getString("orientation", "auto") ?: "auto"
         firstPref = prefs.getString("first", "r") ?: "r"
         popupStyle = prefs.getString("popupStyle", "banner") ?: "banner"
@@ -72,9 +73,13 @@ object Store {
     fun saveTurnRecap(v: Boolean) { turnRecap = v; prefs.edit().putBoolean("turnRecap", v).apply() }
     fun saveFxSpeed(v: String) { fxSpeed = v; prefs.edit().putString("fxSpeed", v).apply() }
     fun fxPauseMs() = when (fxSpeed) { "slow" -> 1100L; "fast" -> 0L; else -> 550L }
-    // the opponent's moves are slower, so each one can be followed
-    fun oppPauseMs() = when (fxSpeed) { "slow" -> 4200L; "fast" -> 1400L; else -> 3000L }
-    fun oppThinkMs(play: Boolean) = when (fxSpeed) { "slow" -> if (play) 3800L else 3000L; "fast" -> if (play) 1500L else 1100L; else -> if (play) 2800L else 2200L }
+    // The opponent's moves: short pauses by default, and a long one only after what matters most
+    // (a line compiled, a card deleted, Control taken), so it can be seen before the game goes on.
+    fun oppPauseMs() = when (fxSpeed) { "slow" -> 2400L; "fast" -> 700L; else -> 1400L }
+    fun oppThinkMs(play: Boolean) = when (fxSpeed) { "slow" -> if (play) 2600L else 2000L; "fast" -> if (play) 900L else 600L; else -> if (play) 1600L else 1200L }
+    fun bigPauseMs() = when (fxSpeed) { "slow" -> 2200L; "fast" -> 1000L; else -> 1600L }
+    var sound by mutableStateOf(true)
+    fun saveSound(v: Boolean) { sound = v; prefs.edit().putBoolean("sound", v).apply() }
     fun saveFirst(v: String) { firstPref = v; prefs.edit().putString("first", v).apply() }
 
     // ---------- the game in progress against the AI (and its draft), so it survives the app being closed ----------

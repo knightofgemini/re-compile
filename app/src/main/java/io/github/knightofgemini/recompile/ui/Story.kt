@@ -55,6 +55,7 @@ class Story {
     }
 
     fun catchUp(s: S) { lastEv = maxOf(lastEv, s.events.lastOrNull()?.id ?: 0) }
+    fun catchUpTo(id: Int) { lastEv = maxOf(lastEv, id) }
 
     fun feed(s: S) {
         val last = s.events.lastOrNull()?.id ?: 0

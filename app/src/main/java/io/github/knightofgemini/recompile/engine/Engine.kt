@@ -614,7 +614,11 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
         }
     }
 
+    // called as each turn begins, before anything happens in it (used by the turn replay)
+    var onTurn: (() -> Unit)? = null
+
     suspend fun turn() {
+        onTurn?.invoke()
         val p = s.current
         val o = 1 - p
         s.log("— Turn " + s.turn + ": " + s.who(p) + " —")
