@@ -23,6 +23,7 @@ import io.github.knightofgemini.recompile.engine.Cards
 import io.github.knightofgemini.recompile.engine.S
 import io.github.knightofgemini.recompile.game.GameController
 import io.github.knightofgemini.recompile.game.SavedGame
+import io.github.knightofgemini.recompile.game.SavedOnline
 import io.github.knightofgemini.recompile.net.Online
 import io.github.knightofgemini.recompile.ui.*
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +43,10 @@ class MainActivity : ComponentActivity() {
     private var onlineStatus by mutableStateOf<String?>(null)
     private var onlineJob: Job? = null
     private var onlineSetup: Pair<Int, Boolean>? = null // seed, control
+    private var lastFirst = 0 // who went first in the last online game (the rematch swaps it)
+    private var rematchAsked = false
+    // an online game left by closing the app, that the menu offers to rejoin
+    private var onlineSave by mutableStateOf(false)
     private var update by mutableStateOf<Updates.Result.Available?>(null)
     private var updateStatus by mutableStateOf<String?>(null)
     private var lastCheck = 0L
@@ -89,6 +94,7 @@ class MainActivity : ComponentActivity() {
     // Rebuilds the saved draft and game against the AI. If Android had stopped the app while one of them was on
     // screen, it opens again on it; otherwise the menu offers Resume.
     private fun restoreSaved(wasOn: String?) {
+        onlineSave = Store.savedOnline != null
         DraftState.decode(Store.savedDraft)?.let { d ->
             if (d.me != 0) return@let
             watchDraft(d)
@@ -157,6 +163,8 @@ class MainActivity : ComponentActivity() {
                     onResume = { screen = "game" },
                     hasDraft = draft != null && online == null,
                     onResumeDraft = { screen = "draft" },
+                    hasOnline = onlineSave && game?.isOnline != true,
+                    onResumeOnline = { resumeOnline() },
                     notice = menuNotice,
                     onAi = { screen = "setup" },
                     onOnline = { screen = "online" },
@@ -277,7 +285,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startGame(protocols: List<List<String>>, first: Int, seed: Int, control: Boolean, me: Int, names: List<String>, online: Online?, auto: Boolean = false, saved: SavedGame? = null) {
-        game?.stop()
+        game?.stop(keepOnline = online != null) // a rematch keeps the same room
         val s = S.newGame(seed, protocols, first, names, control)
         val g = GameController(s, me, online, auto)
         val level = saved?.level ?: Store.aiLevel
@@ -290,6 +298,16 @@ class MainActivity : ComponentActivity() {
             g.onFinished = { Store.saveGame(null) }
             if (saved == null) Store.saveGame(SavedGame(SavedGame.RULES, BuildConfig.APP_BUILD, seed, protocols, first, control, me, names, emptyList(), 0, SavedGame.digest(s), level).encode())
         }
+        if (online != null) {
+            // online games are saved too, with the room, so a closed app can rejoin the room and the game
+            lastFirst = first; rematchAsked = false
+            fun keep(answers: List<String>, at: Int, digest: String) = Store.saveOnline(SavedOnline(online.room, online.host, online.state(),
+                SavedGame(SavedGame.RULES, BuildConfig.APP_BUILD, seed, protocols, first, control, me, names, answers, at, digest)).encode())
+            g.saver = { answers, at, digest -> keep(answers, at, digest) }
+            g.onFinished = { Store.saveOnline(null); onlineSave = false }
+            if (saved == null) keep(emptyList(), 0, SavedGame.digest(s))
+            onlineSave = true
+        }
         saved?.let { g.restore(it) }
         motion.reset()
         game = g
@@ -298,18 +316,67 @@ class MainActivity : ComponentActivity() {
         if (saved != null) {
             if (g.restoreFailed != null) {
                 g.stop(); game = null; screen = "menu"
-                Store.saveGame(null)
+                if (online != null) { Store.saveOnline(null); onlineSave = false; stopOnline() } else Store.saveGame(null)
                 menuNotice = "Your saved game couldn't be resumed (it was made with a different version of the app), so it was removed."
             } else motion.catchUp(s)
         }
     }
 
     private fun newGameAfter(g: GameController) {
-        if (g.isOnline) { g.stop(); online = null; onlineRoom = null; game = null; screen = "online" } else screen = "setup"
+        if (g.isOnline) rematch(g) else screen = "setup"
+    }
+
+    // Rematch in the same room: each phone asks; when both have, the room's creator deals a new draft
+    // (the other player drafts and plays first this time).
+    private fun rematch(g: GameController) {
+        val o = online ?: return
+        if (rematchAsked) return
+        rematchAsked = true
+        g.note = if (o.peerWantsRematch) "Starting the rematch…" else "Rematch asked. Waiting for your opponent…"
+        o.send("REMATCH")
+        onlineJob?.cancel()
+        onlineJob = lifecycleScope.launch {
+            while (true) { val m = o.next(); if (m.kind == "REMATCH") break }
+            o.peerWantsRematch = false
+            if (o.host) {
+                val first = 1 - lastFirst
+                val seed = Random.nextInt()
+                onlineSetup = Pair(seed, Store.control)
+                o.send("START", seed.toString(), first.toString(), if (Store.control) "1" else "0", Online.PROTOCOL.toString(), SavedGame.RULES.toString())
+                beginOnlineDraft(o, first, me = 0)
+            } else {
+                var start: Online.Msg
+                while (true) { start = o.next(); if (start.kind == "START") break }
+                onlineSetup = Pair(start.data[0].toInt(), start.data[2] == "1")
+                beginOnlineDraft(o, start.data[1].toInt(), me = 1)
+            }
+        }
+    }
+
+    // Rejoins the room and the game of an online game left by closing the app.
+    private fun resumeOnline() {
+        val so = SavedOnline.decode(Store.savedOnline)
+        if (so == null || so.game.rules != SavedGame.RULES) {
+            Store.saveOnline(null); onlineSave = false
+            menuNotice = "Your online game couldn't be resumed (it was made with a different version of the app), so it was removed."
+            return
+        }
+        stopOnline()
+        val o = Online(so.room, so.host, so.roomState)
+        online = o; onlineRoom = so.room
+        o.start()
+        val sg = so.game
+        onlineSetup = Pair(sg.seed, sg.control)
+        startGame(sg.protocols, sg.first, sg.seed, sg.control, sg.me, sg.names, o, saved = sg)
     }
 
     // ---------- online ----------
-    private fun stopOnline() { onlineJob?.cancel(); online?.stop(); online = null; onlineRoom = null; onlineStatus = null }
+    // the player leaves the room: the other phone is told, and the room's saved game is dropped
+    private fun stopOnline() {
+        onlineJob?.cancel()
+        online?.let { it.stop(leave = true); Store.saveOnline(null); onlineSave = false }
+        online = null; onlineRoom = null; onlineStatus = null
+    }
 
     private fun createRoom() {
         stopOnline()
@@ -319,11 +386,17 @@ class MainActivity : ComponentActivity() {
         onlineStatus = "Waiting for your opponent to join with this code…"
         o.start()
         onlineJob = lifecycleScope.launch {
-            while (true) { val m = o.next(); if (m.kind == "HELLO") break }
+            var hello: Online.Msg
+            while (true) { hello = o.next(); if (hello.kind == "HELLO") break }
+            if (!sameVersion(hello.data.getOrNull(1), hello.data.getOrNull(2))) {
+                o.send("NOPE", Online.PROTOCOL.toString(), SavedGame.RULES.toString())
+                onlineStatus = VERSION_MISMATCH
+                return@launch
+            }
             val first = pickFirst() // 0 = host
             val seed = Random.nextInt()
             onlineSetup = Pair(seed, Store.control)
-            o.send("START", seed.toString(), first.toString(), if (Store.control) "1" else "0")
+            o.send("START", seed.toString(), first.toString(), if (Store.control) "1" else "0", Online.PROTOCOL.toString(), SavedGame.RULES.toString())
             beginOnlineDraft(o, first, me = 0)
         }
     }
@@ -334,16 +407,21 @@ class MainActivity : ComponentActivity() {
         online = o; onlineRoom = code
         onlineStatus = "Joining…"
         o.start()
-        o.send("HELLO", "guest")
+        o.send("HELLO", "guest", Online.PROTOCOL.toString(), SavedGame.RULES.toString())
         onlineJob = lifecycleScope.launch {
             var start: Online.Msg
-            while (true) { start = o.next(); if (start.kind == "START") break }
+            while (true) { start = o.next(); if (start.kind == "START" || start.kind == "NOPE") break }
+            if (start.kind == "NOPE" || !sameVersion(start.data.getOrNull(3), start.data.getOrNull(4))) { onlineStatus = VERSION_MISMATCH; return@launch }
             val seed = start.data[0].toInt()
             val first = start.data[1].toInt()
             onlineSetup = Pair(seed, start.data[2] == "1")
             beginOnlineDraft(o, first, me = 1)
         }
     }
+
+    // both phones must speak the same messages and play the same rules
+    private fun sameVersion(protocol: String?, rules: String?) = protocol == Online.PROTOCOL.toString() && rules == SavedGame.RULES.toString()
+    private val VERSION_MISMATCH = "Your opponent's app is a different version. Install the same build on both phones, then make a new room."
 
     private suspend fun beginOnlineDraft(o: Online, first: Int, me: Int) {
         val d = DraftState(first, me)

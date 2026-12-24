@@ -268,6 +268,17 @@ private fun InfoBar(g: GameController, top: Boolean, motion: Motion) {
             }
             if (top) Text("Control: $ctl", color = K.dim, fontSize = 12.sp)
         }
+        // online: is the other phone still there?
+        if (top && g.isOnline) {
+            var now by remember { mutableStateOf(System.currentTimeMillis()) }
+            LaunchedEffect(Unit) { while (true) { delay(1000); now = System.currentTimeMillis() } }
+            val pr = g.presence(now) ?: ""
+            val ok = pr == "online"
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Box(Modifier.size(7.dp).clip(RoundedCornerShape(99.dp)).background(if (ok) K.me else K.hot))
+                Text("Opponent $pr" + if (!ok && s.winner == null && g.error == null) " · the game waits for them" else "", color = if (ok) K.dim else K.hot, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
         // compile ban of this side (Metal 1): padlock, the card that set it and the turn it applies to
         compileBan(s, p, me = !top, who)?.let { ban ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -1356,13 +1367,18 @@ private fun Sheets(g: GameController, ui: UiState, onMenu: () -> Unit, onNewGame
                     }
                     Text(title, Modifier.fillMaxWidth(), color = when (o) { io.github.knightofgemini.recompile.game.Outcome.WIN -> K.me; io.github.knightofgemini.recompile.game.Outcome.LOSS -> K.op; else -> K.ink },
                         fontFamily = K.disp, fontWeight = FontWeight.Bold, fontSize = if (interrupted) 26.sp else 34.sp, textAlign = TextAlign.Center)
-                    Text(if (interrupted) "Something went wrong. This match doesn't count." else "Finished on turn ${g.s.turn}.", Modifier.fillMaxWidth(), color = K.dim, textAlign = TextAlign.Center)
+                    Text(if (interrupted) (g.reason ?: "Something went wrong. This match doesn't count.") else "Finished on turn ${g.s.turn}.", Modifier.fillMaxWidth(), color = K.dim, textAlign = TextAlign.Center)
                     var details by remember { mutableStateOf(false) }
                     if (interrupted && g.error != null) {
                         if (details) Text(g.error ?: "", color = K.dim, fontSize = 11.sp, lineHeight = 14.sp)
                         Btn(if (details) "Hide details" else "Details", Modifier.fillMaxWidth()) { details = !details }
                     }
-                    Btn("Play again", Modifier.fillMaxWidth(), primary = true) { ui.sheet = null; onNewGame() }
+                    if (g.isOnline) {
+                        // rematch in the same room: both phones must ask for it
+                        val note = g.note ?: if (g.peerWantsRematch) "Your opponent wants a rematch." else null
+                        note?.let { Text(it, Modifier.fillMaxWidth(), color = K.me, textAlign = TextAlign.Center, fontSize = 13.sp) }
+                        Btn(if (g.peerWantsRematch && g.note == null) "Accept rematch" else "Rematch", Modifier.fillMaxWidth(), primary = true, enabled = g.note == null && g.presence() != "left the room") { onNewGame() }
+                    } else Btn("Play again", Modifier.fillMaxWidth(), primary = true) { ui.sheet = null; onNewGame() }
                     Btn("Main menu", Modifier.fillMaxWidth()) { ui.sheet = null; onMenu() }
                     Btn("Look at the board", Modifier.fillMaxWidth()) { ui.sheet = null }
                 }

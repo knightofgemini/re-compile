@@ -88,6 +88,9 @@ object Store {
     // ---------- the game in progress against the AI (and its draft), so it survives the app being closed ----------
     val savedGame: String? get() = prefs.getString("savedGame", null)
     val savedDraft: String? get() = prefs.getString("savedDraft", null)
+    // the online game in progress (SavedOnline), to rejoin its room after the app was closed
+    val savedOnline: String? get() = prefs.getString("savedOnline", null)
+    fun saveOnline(v: String?) { prefs.edit().apply { if (v == null) remove("savedOnline") else putString("savedOnline", v) }.apply() }
     fun saveGame(v: String?) { prefs.edit().apply { if (v == null) remove("savedGame") else putString("savedGame", v) }.apply() }
     fun saveDraft(v: String?) { prefs.edit().apply { if (v == null) remove("savedDraft") else putString("savedDraft", v) }.apply() }
 

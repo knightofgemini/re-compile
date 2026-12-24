@@ -77,3 +77,18 @@ class Replayer(private val answers: List<String>, private val digestAt: Int, pri
         if (digest != null && at == digestAt && SavedGame.digest(s) != digest) throw RestoreFailed("state differs at answer $at")
     }
 }
+
+// An online game in progress: its room (code, which side created it, the room's message state, see Online.state)
+// and the game itself, saved like a game against the AI. Used to rejoin the room and the game after the app was closed.
+class SavedOnline(val room: String, val host: Boolean, val roomState: String, val game: SavedGame) {
+    fun encode(): String = listOf("recompile-online-1", room, if (host) "1" else "0",
+        java.util.Base64.getEncoder().encodeToString(roomState.toByteArray())).joinToString("\n") + "\n" + game.encode()
+
+    companion object {
+        fun decode(text: String?): SavedOnline? = try {
+            val f = text!!.split("\n", limit = 5)
+            require(f.size == 5 && f[0] == "recompile-online-1")
+            SavedOnline(f[1], f[2] == "1", String(java.util.Base64.getDecoder().decode(f[3])), SavedGame.decode(f[4])!!)
+        } catch (_: Exception) { null }
+    }
+}

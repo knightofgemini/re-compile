@@ -39,6 +39,14 @@ class GameController(val s: S, val me: Int, private val online: Online?, private
     private var answer: CompletableDeferred<Any?>? = null
     private var job: Job? = null
     val isOnline get() = online != null
+    // online: how the other phone is doing ("online", "offline 25 s", "left the room") and whether it asked for a rematch
+    fun presence(now: Long = System.currentTimeMillis()) = online?.presence(now)
+    val peerWantsRematch get() = online?.peerWantsRematch == true
+    // a line about the room shown at the end of an online game (rematch asked, waiting…)
+    var note by mutableStateOf<String?>(null)
+    // why the match was interrupted, in the player's words (null = an unexpected error, see `error`)
+    var reason by mutableStateOf<String?>(null)
+        private set
     val opp get() = 1 - me
     val outcome get() = Outcome.of(s.winner, me, finished, error)
     // how strong the AI plays (games against the AI)
@@ -123,6 +131,9 @@ class GameController(val s: S, val me: Int, private val online: Online?, private
                 replayDone = true
             } catch (e: RestoreFailed) {
                 restoreFailed = e.message ?: "restore failed"
+            } catch (e: Desync) {
+                reason = "The two phones no longer have the same game, so it was stopped. This match doesn't count."
+                error = e.message
             } catch (e: Exception) {
                 error = e.toString()
             }
@@ -146,7 +157,8 @@ class GameController(val s: S, val me: Int, private val online: Online?, private
         delay(ms)
     }
 
-    fun stop() { job?.cancel(); online?.stop() }
+    // keepOnline: the room goes on (a rematch in the same room)
+    fun stop(keepOnline: Boolean = false) { job?.cancel(); if (!keepOnline) online?.stop() }
 
     fun answer(a: Any?) { answer?.complete(a) }
 
@@ -181,7 +193,8 @@ class GameController(val s: S, val me: Int, private val online: Online?, private
             val a = d.await()
             pending = null
             answer = null
-            if (online != null && req !is Req.Reveal) online.send("ANS", encode(req, a))
+            // with a fingerprint of the game as this phone sees it: the other phone checks it is the same
+            if (online != null && req !is Req.Reveal) online.send("ANS", encode(req, a), SavedGame.digest(s))
             return a
         }
         if (online == null) {
@@ -203,7 +216,11 @@ class GameController(val s: S, val me: Int, private val online: Online?, private
             val m = online.next()
             if (m.kind == "ANS") {
                 waitingRemote = false
-                return decode(req, m.data.firstOrNull() ?: "n")
+                val code = m.data.firstOrNull() ?: "n"
+                val theirs = m.data.getOrNull(1)
+                if (theirs != null && theirs != SavedGame.digest(s)) throw Desync("fingerprint ${SavedGame.digest(s)} here, $theirs there, turn ${s.turn}")
+                if (!SavedGame.valid(req, code)) throw Desync("the other phone's answer \"$code\" doesn't fit this choice, turn ${s.turn}")
+                return decode(req, code)
             }
         }
     }
@@ -246,3 +263,6 @@ class GameController(val s: S, val me: Int, private val online: Online?, private
 }
 
 class ReplayDone : Exception("replay finished")
+
+// the two phones of an online game don't have the same game any more
+class Desync(m: String) : Exception("Out of sync: $m")

@@ -109,7 +109,7 @@ fun Section(content: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 fun Menu(hasGame: Boolean, onResume: () -> Unit, onAi: () -> Unit, onOnline: () -> Unit, onTexts: () -> Unit, onRules: () -> Unit, updateStatus: String?, onSettings: () -> Unit,
-         hasDraft: Boolean = false, onResumeDraft: () -> Unit = {}, notice: String? = null) {
+         hasDraft: Boolean = false, onResumeDraft: () -> Unit = {}, notice: String? = null, hasOnline: Boolean = false, onResumeOnline: () -> Unit = {}) {
     BoxWithConstraints(Modifier.fillMaxSize().prismBackdrop().systemBarsPadding()) {
         val wide = maxWidth > maxHeight && maxWidth >= 600.dp
         Column(
@@ -121,11 +121,11 @@ fun Menu(hasGame: Boolean, onResume: () -> Unit, onAi: () -> Unit, onOnline: () 
                 Row(Modifier.fillMaxWidth().widthIn(max = 1080.dp), horizontalArrangement = Arrangement.spacedBy(20.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     MenuHero(Modifier.weight(1f).heightIn(min = 260.dp).aspectRatio(1.15f))
-                    MenuActions(hasGame, onResume, hasDraft, onResumeDraft, notice, onAi, onOnline, onTexts, onRules, updateStatus, onSettings, Modifier.weight(1f))
+                    MenuActions(hasGame, onResume, hasDraft, onResumeDraft, hasOnline, onResumeOnline, notice, onAi, onOnline, onTexts, onRules, updateStatus, onSettings, Modifier.weight(1f))
                 }
             } else {
                 MenuHero(Modifier.widthIn(max = 460.dp).fillMaxWidth().aspectRatio(1.38f))
-                MenuActions(hasGame, onResume, hasDraft, onResumeDraft, notice, onAi, onOnline, onTexts, onRules, updateStatus, onSettings, Modifier.widthIn(max = 460.dp).fillMaxWidth())
+                MenuActions(hasGame, onResume, hasDraft, onResumeDraft, hasOnline, onResumeOnline, notice, onAi, onOnline, onTexts, onRules, updateStatus, onSettings, Modifier.widthIn(max = 460.dp).fillMaxWidth())
             }
         }
     }
@@ -147,10 +147,11 @@ private fun MenuHero(modifier: Modifier) {
 }
 
 @Composable
-private fun MenuActions(hasGame: Boolean, onResume: () -> Unit, hasDraft: Boolean, onResumeDraft: () -> Unit, notice: String?, onAi: () -> Unit, onOnline: () -> Unit, onTexts: () -> Unit, onRules: () -> Unit, updateStatus: String?, onSettings: () -> Unit, modifier: Modifier) {
+private fun MenuActions(hasGame: Boolean, onResume: () -> Unit, hasDraft: Boolean, onResumeDraft: () -> Unit, hasOnline: Boolean, onResumeOnline: () -> Unit, notice: String?, onAi: () -> Unit, onOnline: () -> Unit, onTexts: () -> Unit, onRules: () -> Unit, updateStatus: String?, onSettings: () -> Unit, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         notice?.let { Text(it, color = K.op, fontSize = 13.sp, modifier = Modifier.fillMaxWidth()) }
         if (hasGame) Btn("Resume game", Modifier.fillMaxWidth(), primary = true, onClick = onResume)
+        if (hasOnline) Btn("Rejoin online game", Modifier.fillMaxWidth(), primary = !hasGame, onClick = onResumeOnline)
         if (hasDraft) Btn("Resume draft", Modifier.fillMaxWidth(), primary = !hasGame, onClick = onResumeDraft)
         ModeTile("Play vs AI", "Solo game", K.me, onAi)
         ModeTile("Play online", "Create or join a room", K.violet, onOnline)
@@ -369,14 +370,14 @@ fun OnlineLobby(status: String?, room: String?, connected: Boolean, onBack: () -
             Section {
                 Text("Join a room", color = K.ink, fontWeight = FontWeight.Bold)
                 BasicTextField(
-                    code, { code = it.uppercase().filter { c -> c.isLetterOrDigit() }.take(6) },
+                    code, { code = it.uppercase().filter { c -> c.isLetterOrDigit() }.take(io.github.knightofgemini.recompile.net.Online.CODE_LENGTH) },
                     Modifier.fillMaxWidth().clip(K.shape).background(K.bg3).border(1.dp, K.line, K.shape).padding(14.dp),
                     textStyle = TextStyle(color = K.ink, fontSize = 22.sp, fontFamily = K.disp, letterSpacing = 4.sp), singleLine = true, cursorBrush = SolidColor(K.me),
                     decorationBox = { inner -> if (code.isEmpty()) Text("CODE", color = K.dim, fontSize = 22.sp, fontFamily = K.disp); inner() },
                 )
-                Btn("Join", Modifier.fillMaxWidth(), enabled = code.length >= 4) { onJoin(code) }
+                Btn("Join", Modifier.fillMaxWidth(), enabled = code.length == io.github.knightofgemini.recompile.net.Online.CODE_LENGTH) { onJoin(code) }
             }
-            Text("Moves travel through a free public server (broker.emqx.io). Anyone who knows the room code could read them; nothing personal is sent.", color = K.dim, fontSize = 12.sp)
+            Text("Moves travel through a free public server (broker.emqx.io), encrypted with the room code: only the two phones in the room can read them. Nothing personal is sent. If an app is closed during a game, Rejoin online game in the menu brings it back to the same game.", color = K.dim, fontSize = 12.sp)
         } else {
             Section {
                 Text("Room code", color = K.dim)
