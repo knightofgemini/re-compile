@@ -366,6 +366,7 @@ private fun Board(g: GameController, ui: UiState, motion: Motion, src: io.github
         }
     }
     CompileLayer(motion, g.me) { c -> CardFace(g, c.p, C(-1, c.id, c.p, c.up), c.up, c.covered, c.n, c.v, false, null, null, 0f) }
+    TurnLayer(motion)
     }
     }
 }
@@ -1039,6 +1040,7 @@ private fun HandCard(g: GameController, ui: UiState, motion: Motion, c: C, horiz
                                 val pl = if (r is Req.PlayReq && d != null) motion.dropPlay(r.plays, c.uid, up) else null
                                 if (pl != null && d != null) {
                                     motion.dragFrom = Pair(c.uid, Rect(d.start.topLeft + d.offset, d.start.size))
+                                    motion.story.showRecap = false // before the drag ends: it must not flash back
                                     motion.drag = null
                                     Haptics.confirm(view)
                                     answer(pl)

@@ -54,6 +54,8 @@ class Motion {
     val compileFlash = mutableStateMapOf<Int, CompileFx>()
     private var compiling: Ev? = null // compiled, but its cards are still on the table (Speed 2 is choosing where to go)
     private var fxKey = 0
+    // the bar that says whose turn begins (null when it is not on screen)
+    var turnBar by mutableStateOf<TurnFx?>(null)
     // the two halves of each line inside the board, before the 3D view (key p*3+l)
     val lanes = mutableStateMapOf<Int, Rect>()
     var boardCoords: LayoutCoordinates? = null
@@ -80,15 +82,20 @@ class Motion {
     fun catchUp(s: S) { lastEv = maxOf(lastEv, s.events.lastOrNull()?.id ?: 0); story.catchUp(s) }
     // a turn replay: events up to id are the past, the ones after it are shown
     fun catchUpTo(id: Int) { lastEv = maxOf(lastEv, id); story.catchUpTo(id) }
-    private fun resetMotion() { board.clear(); hand.clear(); prevBoard.clear(); prevHand.clear(); moves.clear(); ghosts.clear(); compileFlash.clear(); compiling = null; lastEv = 0; version = -1 }
+    private fun resetMotion() { board.clear(); hand.clear(); prevBoard.clear(); prevHand.clear(); moves.clear(); ghosts.clear(); compileFlash.clear(); compiling = null; turnBar = null; lastEv = 0; version = -1 }
 
     // the place of something on the board, inside the board itself: the 3D view doesn't change it
     fun inBoard(c: LayoutCoordinates): Rect? = boardCoords?.takeIf { it.isAttached && c.isAttached }?.localBoundingBoxOf(c)
 
     // the screen is opened again: effects that ended meanwhile are gone before anything is drawn
-    fun expire() { compileFlash.values.filter { it.over() }.forEach { endCompile(it) } }
+    fun expire() {
+        compileFlash.values.filter { it.over() }.forEach { endCompile(it) }
+        turnBar?.takeIf { it.over() }?.let { endTurn(it) }
+    }
 
     fun endCompile(fx: CompileFx) { if (compileFlash[fx.line] === fx) compileFlash.remove(fx.line) }
+
+    fun endTurn(fx: TurnFx) { if (turnBar === fx) turnBar = null }
 
     // Called once per game step, before the new board is laid out.
     fun step(s: S, v: Int, scope: CoroutineScope, reduced: Boolean) {
@@ -150,9 +157,11 @@ class Motion {
                     val ps = if (e.p == -1) listOf(0, 1) else listOf(e.p)
                     for (p in ps) { val key = p * 3 + e.l; colFlash[key] = Pair((colFlash[key]?.first ?: 0) + 1, e.t == "delete") }
                 }
-                "turn" -> if (done == null) {
-                    if (e.p == me) Sfx.once("turn")
-                    toast = Triple(++k + v * 10, if (e.p == me) "YOUR TURN" else "OPPONENT'S TURN", e.p == me)
+                "turn" -> {
+                    if (done == null && e.p == me) Sfx.once("turn")
+                    // one bar at a time, for the turn that begins last; it waits for the lines still being compiled
+                    val now = System.nanoTime()
+                    turnBar = TurnFx(++fxKey, e.p == me, maxOf(now, compileFlash.values.maxOfOrNull { it.end } ?: now))
                 }
                 "control" -> { Sfx.once("control"); toast = Triple(++k + v * 10, if (e.p == me) "CONTROL: YOU" else "CONTROL: OPPONENT", e.p == me) }
             }

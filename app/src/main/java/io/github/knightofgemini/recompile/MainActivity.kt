@@ -75,6 +75,12 @@ class MainActivity : ComponentActivity() {
             "game" -> { val a = Cards.protocols.shuffled(); startGame(listOf(a.take(3), a.subList(3, 6)), 0, 12345, true, 0, listOf("You", "AI"), null, auto = true) }
             // one line compiled in front of you: line 0-2, by 0 (you) or 1 (the AI), at = moment (ms) to stop the effect at
             "compile" -> compileDemo(intent!!.getIntExtra("line", 0), intent!!.getIntExtra("by", 0), intent!!.getIntExtra("at", -1), intent!!.getBooleanExtra("auto", true))
+            // the bar of the first turn, by 0 (you) or 1 (the AI), at = moment (ms) to stop it at
+            "turn" -> {
+                val at = intent!!.getIntExtra("at", -1)
+                if (at >= 0) io.github.knightofgemini.recompile.ui.TurnFx.hold = at.toFloat()
+                startGame(listOf(listOf("Death", "Gravity", "Water"), listOf("Life", "Light", "Metal")), intent!!.getIntExtra("by", 0), 5, true, 0, listOf("You", "AI"), null)
+            }
             "texts" -> screen = "texts"
             "rules" -> screen = "rules"
             "setup" -> screen = "setup"

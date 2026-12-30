@@ -55,6 +55,7 @@ class CompileFx(val key: Int, val line: Int, val mine: Boolean, val cards: List<
     var ms by mutableFloatStateOf(0f)
         private set
     var felt = false // the vibration was given
+    val end get() = start + (MS * 1e6f).toLong()
 
     fun over(now: Long = System.nanoTime()) = hold >= MS && (now - start) / 1e6f >= MS
     fun tick(now: Long) { ms = (((now - start) / 1e6f).coerceIn(0f, MS)).coerceAtMost(hold) }

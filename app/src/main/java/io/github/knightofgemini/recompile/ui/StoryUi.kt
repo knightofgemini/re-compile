@@ -291,10 +291,11 @@ fun ChainList(motion: Motion) {
 }
 
 // What the opponent did on their turn, shown when yours starts. Replay plays that turn again on the table.
+// It leaves the room to the table while you drag a card, and comes back only if the card returns to your hand.
 @Composable
 fun RecapStrip(motion: Motion, onReplay: (() -> Unit)? = null) {
     val story = motion.story
-    if (!Store.turnRecap || !story.showRecap || story.recap.isEmpty()) return
+    if (!Store.turnRecap || !story.showRecap || story.recap.isEmpty() || motion.drag != null) return
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp).clip(K.panelShape).background(K.bg2).border(1.dp, K.violet, K.panelShape).padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
