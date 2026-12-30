@@ -11,6 +11,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.LayoutCoordinates
+import io.github.knightofgemini.recompile.engine.Ev
 import io.github.knightofgemini.recompile.engine.Play
 import io.github.knightofgemini.recompile.engine.S
 import kotlinx.coroutines.CoroutineScope
@@ -23,7 +25,8 @@ val EASE = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
 // place glide from their old place (cards played, shifted, returned, drawn), cards that left the
 // board become "ghosts" that shatter or fly to the opponent's hand, flips turn the card in 3D.
 class Motion {
-    class Snap(val rect: Rect, val id: String, val up: Boolean, val p: Int)
+    // local: the place inside the board (before the 3D view); n: cards in its stack; v: its value as shown
+    class Snap(val rect: Rect, val id: String, val up: Boolean, val p: Int, val l: Int = -1, val covered: Boolean = false, val n: Int = 1, val v: Int = 0, val local: Rect? = null)
     class Ghost(val key: Int, val snap: Snap, val kind: String, val to: Rect?, val delay: Int)
     class Move(val dx: Float, val dy: Float, val sx: Float, val sy: Float, val fade: Boolean, val delay: Int) {
         val t = Animatable(1f)
@@ -47,7 +50,13 @@ class Motion {
     val flipTokens = mutableStateMapOf<Int, Int>()
     val glowTokens = mutableStateMapOf<Int, Pair<Int, String>>()
     val colFlash = mutableStateMapOf<Int, Pair<Int, Boolean>>() // key p*3+l -> (token, isDelete)
-    val compileFlash = mutableStateMapOf<Int, Int>()
+    // the lines being compiled now (line -> effect): empty when nothing is being compiled
+    val compileFlash = mutableStateMapOf<Int, CompileFx>()
+    private var compiling: Ev? = null // compiled, but its cards are still on the table (Speed 2 is choosing where to go)
+    private var fxKey = 0
+    // the two halves of each line inside the board, before the 3D view (key p*3+l)
+    val lanes = mutableStateMapOf<Int, Rect>()
+    var boardCoords: LayoutCoordinates? = null
     var toast by mutableStateOf<Triple<Int, String, Boolean>?>(null) // token, text, mine
     private var lastEv = 0
     private var version = -1
@@ -71,7 +80,15 @@ class Motion {
     fun catchUp(s: S) { lastEv = maxOf(lastEv, s.events.lastOrNull()?.id ?: 0); story.catchUp(s) }
     // a turn replay: events up to id are the past, the ones after it are shown
     fun catchUpTo(id: Int) { lastEv = maxOf(lastEv, id); story.catchUpTo(id) }
-    private fun resetMotion() { board.clear(); hand.clear(); prevBoard.clear(); prevHand.clear(); moves.clear(); ghosts.clear(); lastEv = 0; version = -1 }
+    private fun resetMotion() { board.clear(); hand.clear(); prevBoard.clear(); prevHand.clear(); moves.clear(); ghosts.clear(); compileFlash.clear(); compiling = null; lastEv = 0; version = -1 }
+
+    // the place of something on the board, inside the board itself: the 3D view doesn't change it
+    fun inBoard(c: LayoutCoordinates): Rect? = boardCoords?.takeIf { it.isAttached && c.isAttached }?.localBoundingBoxOf(c)
+
+    // the screen is opened again: effects that ended meanwhile are gone before anything is drawn
+    fun expire() { compileFlash.values.filter { it.over() }.forEach { endCompile(it) } }
+
+    fun endCompile(fx: CompileFx) { if (compileFlash[fx.line] === fx) compileFlash.remove(fx.line) }
 
     // Called once per game step, before the new board is laid out.
     fun step(s: S, v: Int, scope: CoroutineScope, reduced: Boolean) {
@@ -92,9 +109,27 @@ class Motion {
         val myHand = s.players[me].hand.map { it.uid }.toSet()
         val oppHand = s.players[1 - me].hand.map { it.uid }.toSet()
         if (reduced) { prevBoard.clear(); prevHand.clear() }
+        // a line compiled: the effect starts when its cards leave the table, and takes them along (no ghosts for them)
+        evs.lastOrNull { it.t == "compile" }?.let { compiling = it }
+        val done = compiling?.takeIf { e -> prevBoard.none { (uid, snap) -> snap.l == e.l && curBoard[uid]?.l == e.l } }
+        val gone = HashSet<Int>()
+        if (done != null) {
+            compiling = null
+            val cards = ArrayList<CompileFx.Card>()
+            for ((uid, snap) in prevBoard) {
+                if (snap.l != done.l || curBoard.containsKey(uid) || uid in myHand) continue
+                gone.add(uid)
+                val r = snap.local ?: continue
+                val lane = lanes[snap.p * 3 + snap.l] ?: continue
+                cards.add(CompileFx.Card(snap, Offset(r.center.x - lane.center.x, r.top - (if (snap.p == me) lane.top else lane.bottom))))
+            }
+            // front cards last, so stacks overlap as on the table
+            compileFlash[done.l] = CompileFx(++fxKey, done.l, done.p == me, cards.sortedBy { it.snap.rect.top })
+            Sfx.once("compile")
+        }
         var d = 0
         for ((uid, snap) in prevBoard) {
-            if (curBoard.containsKey(uid) || uid in myHand) continue
+            if (curBoard.containsKey(uid) || uid in myHand || uid in gone) continue
             val kind = if (uid in oppHand) "fly" else "shatter"
             val g = Ghost(ghostKey++, snap, kind, if (kind == "fly") opRect else null, (d++ % 6) * 45)
             ghosts.add(g)
@@ -115,8 +150,7 @@ class Motion {
                     val ps = if (e.p == -1) listOf(0, 1) else listOf(e.p)
                     for (p in ps) { val key = p * 3 + e.l; colFlash[key] = Pair((colFlash[key]?.first ?: 0) + 1, e.t == "delete") }
                 }
-                "compile" -> { Sfx.once("compile"); compileFlash[e.l] = (compileFlash[e.l] ?: 0) + 1; toast = Triple(++k + v * 10, if (e.p == me) "COMPILED!" else "OPPONENT COMPILED", e.p == me) }
-                "turn" -> if (evs.none { it.t == "compile" }) {
+                "turn" -> if (done == null) {
                     if (e.p == me) Sfx.once("turn")
                     toast = Triple(++k + v * 10, if (e.p == me) "YOUR TURN" else "OPPONENT'S TURN", e.p == me)
                 }
@@ -129,9 +163,16 @@ class Motion {
         tick++
     }
 
+    // A board card was drawn again: how it looks now (a flip may change its face and not its place).
+    fun look(uid: Int, up: Boolean, covered: Boolean, n: Int, v: Int) {
+        val o = board[uid] ?: return
+        if (o.up != up || o.covered != covered || o.n != n || o.v != v) board[uid] = Snap(o.rect, o.id, up, o.p, o.l, covered, n, v, o.local)
+    }
+
     // A board card reports its place on screen.
-    fun placeBoard(uid: Int, r: Rect, id: String, up: Boolean, p: Int, scope: CoroutineScope) {
-        board[uid] = Snap(r, id, up, p)
+    fun placeBoard(uid: Int, snap: Snap, scope: CoroutineScope) {
+        val r = snap.rect
+        board[uid] = snap
         if (!handled.add(uid)) return
         val from = prevBoard[uid]?.rect ?: prevHand[uid]
         when {

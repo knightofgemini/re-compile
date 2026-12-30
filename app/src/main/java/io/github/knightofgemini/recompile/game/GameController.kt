@@ -117,13 +117,19 @@ class GameController(val s: S, val me: Int, private val online: Online?, private
         val st = if (replayer != null || isReplay) kotlinx.coroutines.CoroutineStart.UNDISPATCHED else kotlinx.coroutines.CoroutineStart.DEFAULT
         job = scope.launch(Dispatchers.Main, start = st) {
             try {
+                if (isReplay) {
+                    // the turns before the one to show are played at once; then the table is seen for a moment as it was,
+                    // so what happens first (often a compile) is shown with its cards
+                    try {
+                        Engine(s, ::ask).also { it.onTurn = { if (s.turn == replayTurn) throw ReplayReady() } }.game()
+                    } catch (_: ReplayReady) {}
+                    replayStartEv = s.evId
+                    delay(600)
+                }
                 Engine(s, ::ask).also {
                     it.pace = ::pace
-                    if (isReplay) it.onTurn = {
-                        // the replay shows one turn: from its first event, and it ends when the next turn begins
-                        if (s.turn == replayTurn) replayStartEv = s.evId
-                        else if (s.turn > replayTurn) throw ReplayDone()
-                    }
+                    // the replay shows one turn: it ends when the next one begins
+                    if (isReplay) it.onTurn = { if (s.turn > replayTurn) throw ReplayDone() }
                 }.game()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -263,6 +269,7 @@ class GameController(val s: S, val me: Int, private val online: Online?, private
 }
 
 class ReplayDone : Exception("replay finished")
+private class ReplayReady : Exception("the turn to show begins")
 
 // the two phones of an online game don't have the same game any more
 class Desync(m: String) : Exception("Out of sync: $m")

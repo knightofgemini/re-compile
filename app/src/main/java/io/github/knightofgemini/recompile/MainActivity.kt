@@ -73,6 +73,8 @@ class MainActivity : ComponentActivity() {
         intent?.getStringExtra("style")?.let { Store.savePhoneStyle(it); Store.saveTabletStyle(it) }
         when (intent?.getStringExtra("demo")) {
             "game" -> { val a = Cards.protocols.shuffled(); startGame(listOf(a.take(3), a.subList(3, 6)), 0, 12345, true, 0, listOf("You", "AI"), null, auto = true) }
+            // one line compiled in front of you: line 0-2, by 0 (you) or 1 (the AI), at = moment (ms) to stop the effect at
+            "compile" -> compileDemo(intent!!.getIntExtra("line", 0), intent!!.getIntExtra("by", 0), intent!!.getIntExtra("at", -1), intent!!.getBooleanExtra("auto", true))
             "texts" -> screen = "texts"
             "rules" -> screen = "rules"
             "setup" -> screen = "setup"
@@ -84,6 +86,19 @@ class MainActivity : ComponentActivity() {
                 val a = Cards.protocols.shuffled(); startGame(listOf(a.take(3), a.subList(3, 6)), 0, 777, true, 0, listOf("You", "AI"), null, auto = true)
             }
         }
+    }
+
+    private fun compileDemo(line: Int, by: Int, at: Int, auto: Boolean) {
+        if (at >= 0) io.github.knightofgemini.recompile.ui.CompileFx.hold = at.toFloat()
+        val s = S.newGame(5, listOf(listOf("Death", "Gravity", "Water"), listOf("Life", "Light", "Metal")), by, listOf("You", "AI"), true)
+        for (p in 0..1) for (l in 0..2) {
+            val mine = (s.players[p].deck + s.players[p].hand).filter { it.def.protocol == s.players[p].protocols[l].name }.sortedBy { it.def.value }
+            val go = if (l == line && p == by) mine.takeLast(3) else mine.filter { it.def.value in 2..5 }.take(2)
+            go.forEachIndexed { i, c -> s.players[p].deck.remove(c); s.players[p].hand.remove(c); c.up = l == line && p == by || i == 1; s.players[p].lines[l].add(c) }
+        }
+        val g = GameController(s, 0, null, auto)
+        motion.reset(); game = g; screen = "game"
+        lifecycleScope.launch { delay(4000); g.start(lifecycleScope) }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

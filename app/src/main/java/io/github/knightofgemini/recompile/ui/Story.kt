@@ -62,7 +62,15 @@ class Story {
         if (lastEv < 0) { lastEv = if (s.turn <= 1) 0 else last } // a game opened again: don't replay the past
         val evs = s.events.filter { it.id > lastEv }
         lastEv = maxOf(lastEv, last)
-        for (e in evs) handle(e, s)
+        for (e in evs) handle(whole(e, s) ?: continue, s)
+    }
+
+    // Speed 2 escaping a compile is announced while it is between two lines, so its event doesn't say which card it is:
+    // it is looked up where it landed (null = it is nowhere on the table, nothing to tell).
+    private fun whole(e: Ev, s: S): Ev? {
+        if (e.t != "activate" || e.card.isNotEmpty()) return e
+        val f = s.find(e.uid) ?: return null
+        return Ev(e.id, e.t, e.uid, f.p, f.l, e.zone, f.c.id, f.c.up, e.nest, e.n, e.by)
     }
 
     fun who(p: Int) = if (p == me) "You" else oppName

@@ -41,6 +41,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.font.FontWeight
@@ -85,6 +86,7 @@ fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame:
     val s = g.s
     val v = g.version
     val ui = remember(g) { UiState() }
+    remember(g) { motion.expire() }
     val scope = rememberCoroutineScope()
     val req = g.pending
     val me = g.me
@@ -326,7 +328,7 @@ private fun Board(g: GameController, ui: UiState, motion: Motion, src: io.github
         (sideH - 3.dp * longest) / maxOf(tallest, 0.3f)
     }
     val cardW: Dp? = if (!scans) null else minOf((maxWidth - 24.dp) / 3 - 8.dp, fitW, if (big) 260.dp else 190.dp).coerceAtLeast(if (narrow) 64.dp else 72.dp)
-    Column(
+    Box(
         Modifier.fillMaxSize().padding(horizontal = 6.dp)
             .graphicsLayer {
                 // 3D table: the board leans back, the opponent's side is further away
@@ -346,8 +348,10 @@ private fun Board(g: GameController, ui: UiState, motion: Motion, src: io.github
                     while (y <= size.height) { drawLine(K.me.copy(alpha = 0.05f), Offset(0f, y), Offset(size.width, y), 1.5f); y += step }
                     for (k in 0..3) { val x = size.width * k / 3f; drawLine(K.me.copy(alpha = 0.08f), Offset(x, 0f), Offset(x, size.height), 1.5f) }
                 }
-            },
+            }
+            .onPlaced { motion.boardCoords = it },
     ) {
+    Column(Modifier.fillMaxSize()) {
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (l in 0..2) StackColumn(g, ui, motion, g.opp, l, src, scans, narrow, lineReq?.options?.contains(l) == true, Modifier.weight(1f), answer, cardW = cardW)
         }
@@ -360,6 +364,8 @@ private fun Board(g: GameController, ui: UiState, motion: Motion, src: io.github
                 StackColumn(g, ui, motion, g.me, l, src, scans, narrow, hl, Modifier.weight(1f), answer, over = motion.drag?.over == l, cardW = cardW)
             }
         }
+    }
+    CompileLayer(motion, g.me) { c -> CardFace(g, c.p, C(-1, c.id, c.p, c.up), c.up, c.covered, c.n, c.v, false, null, null, 0f) }
     }
     }
 }
@@ -442,7 +448,10 @@ private fun StackColumn(
             .background(if (over) K.tgt.copy(alpha = 0.18f) else if (highlight) K.tgt.copy(alpha = 0.07f) else Color.Transparent)
             .drawBehind { if (flash.value > 0f) drawRect(flashColor.copy(alpha = 0.3f * flash.value)) }
             .border(if (highlight) 2.dp else 1.dp, if (highlight) K.tgt else laneTint.copy(alpha = .23f), K.laneShape)
-            .then(if (p == g.me) Modifier.onGloballyPositioned { motion.colRects[l] = it.boundsInWindow() } else Modifier)
+            .onGloballyPositioned {
+                motion.inBoard(it)?.let { r -> if (motion.lanes[p * 3 + l] != r) motion.lanes[p * 3 + l] = r }
+                if (p == g.me) motion.colRects[l] = it.boundsInWindow()
+            }
             .clickable(enabled = highlight || explain) { columnTap() }
             .padding(3.dp),
     ) {
@@ -456,7 +465,7 @@ private fun StackColumn(
             for (i in order) {
                 val c = st[i]
                 key(c.uid) {
-                    BoardCard(g, ui, motion, p, l, c, i < st.size - 1, st.size > 7, src, scans, narrow, answer, ::columnTap, cardW)
+                    BoardCard(g, ui, motion, p, l, c, i < st.size - 1, src, scans, narrow, answer, ::columnTap, cardW)
                 }
             }
         }
@@ -491,7 +500,7 @@ private val hatch = Modifier.drawBehind {
 
 @Composable
 private fun BoardCard(
-    g: GameController, ui: UiState, motion: Motion, p: Int, l: Int, c: C, covered: Boolean, tiny: Boolean,
+    g: GameController, ui: UiState, motion: Motion, p: Int, l: Int, c: C, covered: Boolean,
     src: io.github.knightofgemini.recompile.engine.Src?, scans: Boolean, narrow: Boolean, answer: (Any?) -> Unit, columnTap: () -> Boolean, cardW: Dp? = null,
 ) {
     g.version // follow every game step
@@ -519,17 +528,19 @@ private fun BoardCard(
     val gt = motion.glowTokens[c.uid]
     LaunchedEffect(gt) { if (gt != null) { glow.snapTo(1f); glow.animateTo(0f, tween((900 * motion.slow).toInt())) } }
     val zoneGlow = gt?.second
-    val scan = if (shownUp) Store.scan(c.id) else null
-    val back = if (!shownUp) Store.scan("back") else null
     val width = when { cardW != null -> if (scans) cardW else cardW * 1.25f; scans -> if (narrow) 80.dp else 96.dp; else -> Dp.Unspecified }
     val picked = isTarget && ui.target == c.uid
     val view = androidx.compose.ui.platform.LocalView.current
     val ring = when { picked -> K.hot; isTarget -> K.tgt; isSrc -> K.zone(src!!.zone); glow.value > 0f -> K.zone(zoneGlow ?: "middle").copy(alpha = glow.value); else -> Color.Transparent }
     val dragging = false
+    val n = s.players[p].lines[l].size
+    val value = s.cardValue(p, l, c)
+    val up = c.up
+    SideEffect { motion.look(c.uid, up, covered, n, value) }
     Box(
         Modifier
             .then(if (width != Dp.Unspecified) Modifier.width(width) else Modifier.fillMaxWidth())
-            .onGloballyPositioned { motion.placeBoard(c.uid, it.boundsInWindow(), c.id, c.up, p, scope) }
+            .onGloballyPositioned { motion.placeBoard(c.uid, Motion.Snap(it.boundsInWindow(), c.id, c.up, p, l, covered, n, value, motion.inBoard(it)), scope) }
             .graphicsLayer {
                 if (move != null) {
                     val t = move.t.value
@@ -559,16 +570,26 @@ private fun BoardCard(
                 )
             },
     ) {
-        val style = Store.cardStyle
-        if (style != "full" && back != null) CompactBack(g, p, l, c, covered, style, back)
-        else if (style != "full" && scan != null) CompactCard(c, covered, style, scan, isSrc, src, zoneGlow, glow.value)
-        else if (back != null) BackCard(g, p, l, c, covered, tiny || (covered && s.players[p].lines[l].size > 5), back)
-        else if (scan != null) ScanCard(g, c, covered, tiny || (covered && s.players[p].lines[l].size > 5), scan, isSrc, src, zoneGlow, glow.value)
-        else DrawnCard(g, p, l, c, shownUp, covered, tiny, isSrc, src)
+        CardFace(g, p, c, shownUp, covered, n, value, isSrc, src, zoneGlow, glow.value)
         StepMark(motion, c.uid)
         if (picked) TargetTag((req as? Req.Card)?.action, Modifier.align(Alignment.TopCenter))
     }
     if (dragging) Spacer(Modifier)
+}
+
+// The card as drawn on the table, in the style chosen (n: cards in its stack, v: its value now)
+@Composable
+private fun CardFace(g: GameController, p: Int, c: C, up: Boolean, covered: Boolean, n: Int, v: Int, isSrc: Boolean,
+                     src: io.github.knightofgemini.recompile.engine.Src?, zoneGlow: String?, glow: Float) {
+    val scan = if (up) Store.scan(c.id) else null
+    val back = if (!up) Store.scan("back") else null
+    val tiny = n > 7
+    val style = Store.cardStyle
+    if (style != "full" && back != null) CompactBack(g, p, c, covered, style, back, v)
+    else if (style != "full" && scan != null) CompactCard(c, covered, style, scan, isSrc, src, zoneGlow, glow)
+    else if (back != null) BackCard(g, p, c, covered, tiny || (covered && n > 5), back, v)
+    else if (scan != null) ScanCard(g, c, covered, tiny || (covered && n > 5), scan, isSrc, src, zoneGlow, glow)
+    else DrawnCard(g, p, c, up, covered, tiny, isSrc, src, v)
 }
 
 private typealias Dp = androidx.compose.ui.unit.Dp
@@ -639,9 +660,8 @@ private fun ScanCard(g: GameController, c: C, covered: Boolean, tiny: Boolean, s
 // Face-down card: the real card back (its printed 2 is the usual value); a badge shows the real value
 // when it differs (Darkness 2), and your own face-down cards show which card they are.
 @Composable
-private fun BackCard(g: GameController, p: Int, l: Int, c: C, covered: Boolean, tiny: Boolean, back: androidx.compose.ui.graphics.ImageBitmap) {
+private fun BackCard(g: GameController, p: Int, c: C, covered: Boolean, tiny: Boolean, back: androidx.compose.ui.graphics.ImageBitmap, v: Int) {
     g.version
-    val v = g.s.cardValue(p, l, c)
     val part = if (covered) (if (tiny) 0.2f else 0.3f) else 1f
     BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(744f / (1039f * part)).background(Color.Black)) {
         val full = maxWidth * (1039f / 744f)
@@ -692,7 +712,7 @@ fun zonesOf(id: String, up: Boolean, covered: Boolean, inHand: Boolean): Map<Str
 }
 
 @Composable
-private fun DrawnCard(g: GameController, p: Int, l: Int, c: C, up: Boolean, covered: Boolean, tiny: Boolean, isSrc: Boolean, src: io.github.knightofgemini.recompile.engine.Src?) {
+private fun DrawnCard(g: GameController, p: Int, c: C, up: Boolean, covered: Boolean, tiny: Boolean, isSrc: Boolean, src: io.github.knightofgemini.recompile.engine.Src?, value: Int) {
     g.version // follow every game step
     val s = g.s
     val d = c.def
@@ -704,7 +724,7 @@ private fun DrawnCard(g: GameController, p: Int, l: Int, c: C, up: Boolean, cove
             .padding(start = 4.dp),
     ) {
         Row(Modifier.fillMaxWidth().height(headH).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            val v = if (up) d.value else s.cardValue(p, l, c)
+            val v = if (up) d.value else value
             Text("$v", color = if (up) K.ink else K.dim, fontFamily = K.disp, fontWeight = FontWeight.Bold, fontSize = if (!covered) 18.sp else if (tiny) 11.sp else 14.sp)
             val label = when { up -> d.protocol; p == g.me -> "↓ " + Cards.name(c.id); else -> "face-down" }
             Text(label, Modifier.weight(1f), color = K.dim, fontSize = if (tiny) 10.sp else 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -743,11 +763,9 @@ private fun ProtoCell(g: GameController, motion: Motion, l: Int, modifier: Modif
     val b = s.total(g.me, l)
     val po = s.players[g.opp].protocols[l]
     val pm = s.players[g.me].protocols[l]
-    val flash = remember { Animatable(0f) }
-    val tk = motion.compileFlash[l]
-    LaunchedEffect(tk) { if (tk != null) { flash.snapTo(1f); flash.animateTo(0f, tween(1000)) } }
+    val flash = motion.compileFlash[l]?.proto ?: 0f // the protocols light up with the line
     Column(modifier.padding(vertical = 3.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        ProtoChip(po.name, po.compiled, flash.value, g, big)
+        ProtoChip(po.name, po.compiled, flash, g, big)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             // ready to compile only if the player isn't barred from compiling (e.g. Metal 1): otherwise a lock
             // previewed move: the certain new totals ("6→11"), gold when that side would be ready to compile
@@ -759,7 +777,7 @@ private fun ProtoCell(g: GameController, motion: Motion, l: Int, modifier: Modif
             Total(b, K.me, b > a, b >= 10 && b > a && !s.noCompile(g.me), locked = b >= 10 && b > a && s.noCompile(g.me),
                 next = nb, nextReady = fb >= 10 && fb > fa)
         }
-        ProtoChip(pm.name, pm.compiled, flash.value, g, big)
+        ProtoChip(pm.name, pm.compiled, flash, g, big)
     }
 }
 
@@ -806,30 +824,30 @@ private fun ProtoChip(name: String, compiled: Boolean, flash: Float, g: GameCont
             Box(
                 Modifier.fillMaxWidth().graphicsLayer { rotationX = rot.value; cameraDistance = 12f * density }
                     .clip(RoundedCornerShape(8.dp))
-                    .border(if (flash > 0f) 2.dp else 1.dp, if (flash > 0f) K.hot.copy(alpha = flash) else c, RoundedCornerShape(8.dp)),
+                    .border(if (flash > 0f) 2.dp else 1.dp, if (flash > 0f) CompileFx.CYAN.copy(alpha = flash) else c, RoundedCornerShape(8.dp)),
             ) {
                 // the band with the protocol name and COMPILED, whole (the side is stored turned sideways)
                 Crop(side, null, 0.65f, 1f, ratio = side.height.toFloat() / side.width) // same height as the LOADING side
-                if (flash > 0f) Box(Modifier.matchParentSize().background(K.hot.copy(alpha = 0.35f * flash)))
+                if (flash > 0f) Box(Modifier.matchParentSize().background(CompileFx.CYAN.copy(alpha = 0.35f * flash)))
             }
             return
         }
         Box(
             Modifier.fillMaxWidth().graphicsLayer { rotationX = rot.value; cameraDistance = 12f * density }
                 .clip(RoundedCornerShape(8.dp))
-                .border(if (flash > 0f) 2.dp else 1.dp, if (flash > 0f) K.hot.copy(alpha = flash) else K.line, RoundedCornerShape(8.dp)),
+                .border(if (flash > 0f) 2.dp else 1.dp, if (flash > 0f) CompileFx.CYAN.copy(alpha = flash) else K.line, RoundedCornerShape(8.dp)),
         ) {
             // the middle of the protocol card: its name and LOADING, whole
             Crop(face, null, 0.375f, 0.725f, ratio = face.height.toFloat() / face.width)
-            if (flash > 0f) Box(Modifier.matchParentSize().background(K.hot.copy(alpha = 0.35f * flash)))
+            if (flash > 0f) Box(Modifier.matchParentSize().background(CompileFx.CYAN.copy(alpha = 0.35f * flash)))
         }
         return
     }
     Row(
         Modifier.fillMaxWidth().clip(K.shape)
             .spectralPanel(c, if (compiled) .30f else .10f)
-            .border(1.dp, if (flash > 0f) K.hot.copy(alpha = flash) else c.copy(alpha = if (compiled) .9f else .42f), K.shape)
-            .drawBehind { drawRect(c, size = Size(4.dp.toPx(), size.height)); if (flash > 0f) drawRect(K.hot.copy(alpha = 0.35f * flash)) }
+            .border(1.dp, if (flash > 0f) CompileFx.CYAN.copy(alpha = flash) else c.copy(alpha = if (compiled) .9f else .42f), K.shape)
+            .drawBehind { drawRect(c, size = Size(4.dp.toPx(), size.height)); if (flash > 0f) drawRect(CompileFx.CYAN.copy(alpha = 0.35f * flash)) }
             .padding(start = 9.dp, end = 6.dp, top = 3.dp, bottom = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1193,11 +1211,10 @@ private fun DragLayer(g: GameController, motion: Motion) {
 private fun ToastLayer(motion: Motion) {
     val t = motion.toast ?: return
     val a = remember(t.first) { Animatable(0f) }
-    val view = androidx.compose.ui.platform.LocalView.current
-    LaunchedEffect(t.first) { if (t.second.startsWith("COMPILED")) Haptics.heavy(view); a.snapTo(0f); a.animateTo(1f, tween(900)) }
+    LaunchedEffect(t.first) { a.snapTo(0f); a.animateTo(1f, tween(900)) }
     val v = a.value
     val alpha = when { v < 0.15f -> v / 0.15f; v < 0.7f -> 1f; else -> (1f - v) / 0.3f }
-    val col = if (t.third) (if (t.second.startsWith("COMPILED")) K.hot else K.me) else K.op
+    val col = if (t.third) K.me else K.op
     Box(Modifier.fillMaxSize().padding(top = 150.dp), contentAlignment = Alignment.TopCenter) {
         Text(t.second, Modifier.graphicsLayer { this.alpha = alpha.coerceIn(0f, 1f); translationY = -20f * v; val sc = 0.9f + 0.1f * minOf(1f, v / 0.15f); scaleX = sc; scaleY = sc }
             .clip(RoundedCornerShape(12.dp)).background(K.bg.copy(alpha = 0.88f)).border(1.dp, col, RoundedCornerShape(12.dp)).padding(horizontal = 16.dp, vertical = 6.dp),
@@ -1504,9 +1521,8 @@ private fun CompactCard(c: C, covered: Boolean, style: String, scan: androidx.co
 
 // Face-down card in the compact styles: a band of the real back, its value, and (on your side) which card it is.
 @Composable
-private fun CompactBack(g: GameController, p: Int, l: Int, c: C, covered: Boolean, style: String, back: androidx.compose.ui.graphics.ImageBitmap) {
+private fun CompactBack(g: GameController, p: Int, c: C, covered: Boolean, style: String, back: androidx.compose.ui.graphics.ImageBitmap, v: Int) {
     g.version
-    val v = g.s.cardValue(p, l, c)
     val tile = style == "tile" && !covered
     val y0 = if (tile) 0.15f else 0.68f
     val y1 = if (tile) 0.15f + 744f / 1039f else 0.68f + 0.205f
