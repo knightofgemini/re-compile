@@ -15,6 +15,8 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import io.github.knightofgemini.recompile.engine.Ev
 import io.github.knightofgemini.recompile.engine.Play
 import io.github.knightofgemini.recompile.engine.S
+import io.github.knightofgemini.recompile.data.Store
+import io.github.knightofgemini.recompile.game.Pace
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -44,6 +46,8 @@ class Motion {
     private var prevHand = HashMap<Int, Rect>()
     private val handled = HashSet<Int>()
     var opRect = Rect.Zero
+    // where the deck and hand counters of each side are ("deck0", "hand1"...): drawn cards leave the deck from there
+    val spots = HashMap<String, Rect>()
     val colRects = HashMap<Int, Rect>()
     val moves = mutableStateMapOf<Int, Move>()
     val ghosts = mutableStateListOf<Ghost>()
@@ -67,6 +71,7 @@ class Motion {
     var dragFrom: Pair<Int, Rect>? = null
     var me = 0
     private var newOpp = HashSet<Int>()
+    private var newMine = HashSet<Int>()
     private var drawn = HashSet<Int>()
     var tick by mutableIntStateOf(0)
     var screenScope: CoroutineScope? = null
@@ -100,21 +105,24 @@ class Motion {
     // Called once per game step, before the new board is laid out.
     fun step(s: S, v: Int, scope: CoroutineScope, reduced: Boolean) {
         if (v == version) return
+        val opening = version < 0
         version = v
         story.me = me
         story.feed(s)
-        slow = if (s.current != me && s.winner == null) 2.6f else 1f
+        slow = Pace.anim(s.winner == null && Pace.oppActs(s, me), Store.fxSpeed)
         moves.clear()
         prevBoard = HashMap(board); prevHand = HashMap(hand)
         dragFrom?.let { prevHand[it.first] = it.second }
         dragFrom = null
         handled.clear()
-        newOpp.clear(); drawn.clear()
+        newOpp.clear(); newMine.clear(); drawn.clear()
         val evs = s.events.filter { it.id > lastEv }
         if (s.events.isNotEmpty()) lastEv = s.events.last().id
         val curBoard = s.field().associate { it.c.uid to it }
         val myHand = s.players[me].hand.map { it.uid }.toSet()
         val oppHand = s.players[1 - me].hand.map { it.uid }.toSet()
+        // cards on their way to the table while what they cover resolves: they left their place but aren't gone
+        val moving = s.limbo.map { it.uid }.toSet()
         if (reduced) { prevBoard.clear(); prevHand.clear() }
         // a line compiled: the effect starts when its cards leave the table, and takes them along (no ghosts for them)
         evs.lastOrNull { it.t == "compile" }?.let { compiling = it }
@@ -136,20 +144,22 @@ class Motion {
         }
         var d = 0
         for ((uid, snap) in prevBoard) {
-            if (curBoard.containsKey(uid) || uid in myHand || uid in gone) continue
+            if (curBoard.containsKey(uid) || uid in myHand || uid in gone || uid in moving) continue
             val kind = if (uid in oppHand) "fly" else "shatter"
             val g = Ghost(ghostKey++, snap, kind, if (kind == "fly") opRect else null, (d++ % 6) * 45)
             ghosts.add(g)
             scope.launch { delay((900L * slow).toLong() + g.delay); ghosts.remove(g) }
         }
         for (uid in curBoard.keys) if (!prevBoard.containsKey(uid) && !prevHand.containsKey(uid) && curBoard[uid]!!.p != me) newOpp.add(uid)
-        for (uid in myHand) if (!prevHand.containsKey(uid) && !prevBoard.containsKey(uid) && prevHand.isNotEmpty()) drawn.add(uid)
+        for (uid in curBoard.keys) if (!opening && !prevBoard.containsKey(uid) && !prevHand.containsKey(uid) && curBoard[uid]!!.p == me) newMine.add(uid)
+        for (uid in myHand) if (!opening && !prevHand.containsKey(uid) && !prevBoard.containsKey(uid)) drawn.add(uid)
         var k = 0
         for (e in evs) {
             when (e.t) {
                 "flip" -> { flipTokens[e.uid] = (flipTokens[e.uid] ?: 0) + 1; Sfx.once("flip") }
                 "play" -> Sfx.once("play")
-                "draw", "discard" -> Sfx.once("draw")
+                "card" -> { Sfx.once("draw"); if (e.p != me && !opening) oppDraw(scope) }
+                "discard" -> Sfx.once("draw")
                 "shift" -> Sfx.once("move")
                 "activate" -> glowTokens[e.uid] = Pair((glowTokens[e.uid]?.first ?: 0) + 1, e.zone)
                 "delete", "return" -> {
@@ -167,10 +177,21 @@ class Motion {
             }
         }
         Sfx.flush()
-        board.keys.retainAll(curBoard.keys)
-        hand.keys.retainAll(myHand)
+        board.keys.retainAll(curBoard.keys + moving)
+        hand.keys.retainAll(myHand + moving)
         tick++
     }
+
+    // the opponent draws a card: a card back goes from its deck to its hand
+    private fun oppDraw(scope: CoroutineScope) {
+        val from = spots["deck1"] ?: return
+        val g = Ghost(ghostKey++, Snap(from, "", false, 1 - me), "draw", spots["hand1"] ?: return, 0)
+        ghosts.add(g)
+        scope.launch { delay(Pace.CARD_MS + 60L); ghosts.remove(g) }
+    }
+
+    // my deck's counter, as a small card: where the cards I draw come from
+    private fun myDeck(): Rect? = spots["deck0"]?.let { r -> val h = r.height; Rect(r.left, r.center.y - h, r.left + h * 1.43f, r.center.y + h) }
 
     // A board card was drawn again: how it looks now (a flip may change its face and not its place).
     fun look(uid: Int, up: Boolean, covered: Boolean, n: Int, v: Int) {
@@ -187,6 +208,7 @@ class Motion {
         when {
             from != null -> startMove(uid, from, r, false, 0, scope)
             uid in newOpp && opRect != Rect.Zero -> startMove(uid, Rect(opRect.center.x - 30f, opRect.top, opRect.center.x + 30f, opRect.top + 20f), r, true, 0, scope)
+            uid in newMine -> myDeck()?.let { startMove(uid, it, r, true, 0, scope) }
         }
     }
 
@@ -194,11 +216,12 @@ class Motion {
         hand[uid] = r
         if (!handled.add(-uid - 1)) return
         val from = prevHand[uid] ?: prevBoard[uid]?.rect
-        if (from != null) startMove(uid, from, r, false, 0, scope)
-        else if (uid in drawn) startMove(uid, Rect(r.left, r.top + 120f, r.right, r.bottom + 120f), r, true, 0, scope)
+        // cards already in hand make room in the time one card takes to arrive
+        if (from != null) startMove(uid, from, r, false, 0, scope, if (prevHand.containsKey(uid)) Pace.CARD_MS else (440 * slow).toInt())
+        else if (uid in drawn) startMove(uid, myDeck() ?: Rect(r.left, r.top + 120f, r.right, r.bottom + 120f), r, true, 0, scope, Pace.CARD_MS)
     }
 
-    private fun startMove(uid: Int, from: Rect, to: Rect, fade: Boolean, delayMs: Int, scope: CoroutineScope) {
+    private fun startMove(uid: Int, from: Rect, to: Rect, fade: Boolean, delayMs: Int, scope: CoroutineScope, ms: Int = (440 * slow).toInt()) {
         if (to.width <= 0f || from.width <= 0f) return
         val dx = from.left - to.left; val dy = from.top - to.top
         val sx = from.width / to.width; val sy = from.height / to.height
@@ -209,7 +232,7 @@ class Motion {
         (screenScope ?: scope).launch {
             try {
                 delay(delayMs.toLong())
-                m.t.animateTo(0f, tween((440 * slow).toInt(), easing = EASE))
+                m.t.animateTo(0f, tween(ms, easing = EASE))
             } finally {
                 if (moves[uid] === m) moves.remove(uid)
             }

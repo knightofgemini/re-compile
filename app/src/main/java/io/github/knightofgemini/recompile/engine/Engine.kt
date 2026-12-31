@@ -259,13 +259,15 @@ class Fx(
 
 class Engine(val s: S, val ask: suspend (Req) -> Any?) {
     private fun src() = s.src.lastOrNull()
-    // the screen can slow chains down: called once each time a card's text starts resolving
-    var pace: (suspend () -> Unit)? = null
+    // the screen shows one thing at a time: called after each thing that happens (a card's text starting, one card
+    // drawn, played, deleted..., see game/Pace.kt), and the game goes on when it returns. It never changes the game.
+    var pace: (suspend (String) -> Unit)? = null
+    suspend fun shown(kind: String) { if (!s.silent) pace?.invoke(kind) }
 
     suspend fun withSource(uid: Int, zone: String, block: suspend () -> Unit) {
         s.src.add(Src(uid, zone))
         s.emit("activate", uid = uid, zone = zone)
-        try { if (!s.silent) pace?.invoke(); block() } finally { s.src.removeAt(s.src.size - 1) }
+        try { shown("activate"); block() } finally { s.src.removeAt(s.src.size - 1) }
     }
 
     // ---------- requests ----------
@@ -319,6 +321,7 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
         s.players[r.c.owner].trash.add(r.c)
         s.emit("delete", uid = uid, p = r.p, l = r.l, card = r.c.id, up = wasUp)
         s.log("Deleted " + Cards.name(r.c.id) + ".")
+        shown("delete")
         if (r.wasTop) afterUncover(r.p, r.l)
     }
 
@@ -329,6 +332,7 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
         s.players[r.c.owner].hand.add(r.c)
         s.emit("return", uid = r.c.uid, p = r.p, l = r.l, card = r.c.id, up = wasUp)
         s.log("Returned " + Cards.name(r.c.id) + " to " + s.who(r.c.owner) + "'s hand.")
+        shown("return")
         if (r.wasTop) afterUncover(r.p, r.l)
     }
 
@@ -341,6 +345,7 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
         f.c.up = !f.c.up
         s.emit("flip", uid = uid)
         s.log("Flipped " + (if (f.c.up) Cards.name(f.c.id) + " face-up" else "a card face-down") + ".")
+        shown("flip")
         if (f.c.up && !f.covered) resolveMiddle(uid)
     }
 
@@ -392,11 +397,17 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
     suspend fun drawCards(p: Int, n: Int): Int {
         var k = 0
         repeat(n) {
-            if (refill(p)) { s.players[p].hand.add(s.players[p].deck.removeAt(s.players[p].deck.size - 1)); k++ }
+            if (refill(p)) {
+                val c = s.players[p].deck.removeAt(s.players[p].deck.size - 1)
+                s.players[p].hand.add(c); k++
+                s.emit("card", uid = c.uid, p = p, card = "", up = false)
+                shown("card")
+            }
         }
         if (k > 0) {
             s.emit("draw", p = p, n = k)
             s.log(s.who(p) + " drew " + k + (if (k == 1) " card." else " cards."))
+            shown("drawn")
             afterDraw(p)
         }
         return k
@@ -429,6 +440,7 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
             s.log(s.who(p) + " discarded " + Cards.name(c.id) + ".")
         }
         s.emit("discard", p = p, n = uids.size)
+        shown("discard")
         val o = 1 - p
         for (uid in s.all { it.p == o && it.c.up && it.c.id == "plague-1" }) {
             if (s.find(uid) != null) withSource(uid, "top") { drawCards(o, 1) }
@@ -441,6 +453,7 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
         s.log("Shifted " + (if (r.c.up) Cards.name(r.c.id) else "a face-down card") + " to line " + (toLine + 1) + ".")
         placeCard(r.p, toLine, r.c)
         s.emit("shift", uid = uid, l = toLine)
+        shown("shift")
         if (r.wasTop) afterUncover(r.p, r.l)
     }
 
@@ -467,6 +480,7 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
         s.log(s.who(p) + " played the top card of the deck face-down in line " + (l + 1) + ".")
         placeCard(p, l, c)
         s.emit("play", uid = c.uid, p = p)
+        shown("deck")
     }
 
     suspend fun playCard(p: Int, uid: Int, l: Int, up: Boolean) {
@@ -479,7 +493,8 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
         placeCard(p, l, c)
         s.emit("play", uid = c.uid, p = p)
         val f = s.find(uid)
-        if (up && f != null && !f.covered) resolveMiddle(uid)
+        // a card with a text to resolve is shown together with it
+        if (up && f != null && !f.covered && FX[c.id]?.middle != null) resolveMiddle(uid) else shown("play")
     }
 
     suspend fun removeWhere(l: Int, where: String, dest: String) {
@@ -496,6 +511,7 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
         if (victims.isNotEmpty()) {
             s.emit(if (dest == "hand") "return" else "delete", l = l, n = victims.size)
             s.log((if (dest == "hand") "Returned " else "Deleted ") + victims.size + " card(s) in line " + (l + 1) + ".")
+            shown(if (dest == "hand") "return" else "delete")
         }
         for (q in 0..1) {
             val t = s.topOf(q, l)
@@ -527,6 +543,7 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
         if (order != null) {
             applyArrangement(target, order)
             s.log(s.who(target) + "'s protocols are now " + order.joinToString(", ") + ".")
+            shown("arrange")
         }
     }
 
@@ -601,12 +618,16 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
             for (c in s.players[q].lines[l]) { c.up = false; s.players[c.owner].trash.add(c) }
             s.players[q].lines[l].clear()
         }
-        if (!proto.compiled) proto.compiled = true
-        else if (s.players[o].deck.isNotEmpty()) {
+        val again = proto.compiled
+        proto.compiled = true
+        shown("compile")
+        if (again && s.players[o].deck.isNotEmpty()) {
             // the card changes ownership and keeps it (also in the trash or when shuffled into a deck)
             val taken = s.players[o].deck.removeAt(s.players[o].deck.size - 1)
             s.players[p].hand.add(C(taken.uid, taken.id, p))
             s.log("Recompile: " + s.who(p) + " draws the top card of " + s.who(o) + "'s deck.")
+            s.emit("card", uid = taken.uid, p = p, card = "", up = false)
+            shown("card")
         }
         if (s.players[p].protocols.all { it.compiled }) {
             s.winner = p
@@ -623,6 +644,7 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
         val o = 1 - p
         s.log("— Turn " + s.turn + ": " + s.who(p) + " —")
         s.emit("turn", p = p)
+        shown("turn")
         phaseEffects(p, "start")
         if (s.winner != null) return
         var won = 0
@@ -631,6 +653,7 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
             s.control = p
             s.emit("control", p = p)
             s.log(s.who(p) + " takes control.")
+            shown("control")
         }
         var compiled = false
         if (s.noCompileTurn[p] == s.turn) {
@@ -781,6 +804,8 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
                     card.up = false
                     s.players[c.p].lines[f.l].add(f.i, card)
                     k++
+                    s.emit("play", uid = card.uid, p = c.p)
+                    shown("deck")
                 }
                 if (k > 0) s.log("Gravity 0 placed $k card(s) face-down under itself.")
             }),
@@ -865,6 +890,7 @@ class Engine(val s: S, val ask: suspend (Req) -> Any?) {
                             for (card in moving) placeCard(q, d, card)
                         }
                         s.log("Shifted face-down cards from line " + (l + 1) + " to line " + (d + 1) + ".")
+                        shown("shift")
                         for (q in 0..1) {
                             val t = s.topOf(q, l)
                             if (t != null && t.uid != tops[q] && t.up) resolveMiddle(t.uid)

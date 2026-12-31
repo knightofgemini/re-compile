@@ -37,6 +37,7 @@ import io.github.knightofgemini.recompile.data.Store
 import io.github.knightofgemini.recompile.engine.Cards
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 private fun ownerColor(story: Story, p: Int) = if (p == story.me) K.me else K.op
 
@@ -95,9 +96,9 @@ private fun StoryLoop(story: Story) {
             }
             story.queue.removeAt(0)
             story.shown = b
-            val base = when (Store.fxSpeed) { "slow" -> 2300L; "fast" -> 1200L; else -> 1700L }
-            val opp = if (b.p != story.me) 2f else 1f
-            delay(((if (story.queue.size >= 2) base * 0.6f else base.toFloat()) * opp).toLong())
+            delay(story.showMs(b))
+            // nothing else to tell: it stays a little longer, until something comes
+            if (story.queue.isEmpty()) withTimeoutOrNull(800) { snapshotFlow { story.queue.size }.first { it > 0 } }
         }
     }
 }
@@ -125,7 +126,7 @@ private fun Banner(story: Story, b: Beat, onTap: () -> Unit) {
     val col = ownerColor(story, b.p)
     val text = story.text(b)
     val bar = remember(b.key) { Animatable(1f) }
-    LaunchedEffect(b.key) { bar.animateTo(0f, tween(((if (Store.fxSpeed == "slow") 2300 else if (Store.fxSpeed == "fast") 1200 else 1700) * (if (b.p != story.me) 2f else 1f)).toInt(), easing = LinearEasing)) }
+    LaunchedEffect(b.key) { bar.animateTo(0f, tween(story.showMs(b).toInt(), easing = LinearEasing)) }
     Box(
         Modifier.fillMaxWidth().heightIn(min = 54.dp).height(IntrinsicSize.Min).clip(K.panelShape).background(K.bg2.copy(alpha = .96f))
             .border(1.dp, col, K.panelShape).clickable(onClick = onTap),

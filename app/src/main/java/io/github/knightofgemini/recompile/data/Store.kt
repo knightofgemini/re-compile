@@ -34,7 +34,7 @@ object Store {
     var popupStyle by mutableStateOf("banner") // banner | bubble | off: what a card played or an effect shows on screen
     var chainTrail by mutableStateOf(true)     // chain bar, step numbers on cards and arrows to targets
     var turnRecap by mutableStateOf(true)      // summary of the opponent's turn when yours starts
-    var fxSpeed by mutableStateOf("normal")    // fast | normal | slow: pause each time a card's text starts
+    var fxSpeed by mutableStateOf("normal")    // fast | normal | slow: the pace of the whole game (game/Pace.kt)
     var originals by mutableStateOf<Map<String, CardText>?>(null)
     var officialErrata by mutableStateOf<Map<String, Map<String, String>>?>(null)
     var codexRevision by mutableStateOf<String?>(null)
@@ -73,12 +73,6 @@ object Store {
     fun saveChainTrail(v: Boolean) { chainTrail = v; prefs.edit().putBoolean("chainTrail", v).apply() }
     fun saveTurnRecap(v: Boolean) { turnRecap = v; prefs.edit().putBoolean("turnRecap", v).apply() }
     fun saveFxSpeed(v: String) { fxSpeed = v; prefs.edit().putString("fxSpeed", v).apply() }
-    fun fxPauseMs() = when (fxSpeed) { "slow" -> 1100L; "fast" -> 0L; else -> 550L }
-    // The opponent's moves: short pauses by default, and a long one only after what matters most
-    // (a line compiled, a card deleted, Control taken), so it can be seen before the game goes on.
-    fun oppPauseMs() = when (fxSpeed) { "slow" -> 2400L; "fast" -> 700L; else -> 1400L }
-    fun oppThinkMs(play: Boolean) = when (fxSpeed) { "slow" -> if (play) 2600L else 2000L; "fast" -> if (play) 900L else 600L; else -> if (play) 1600L else 1200L }
-    fun bigPauseMs() = when (fxSpeed) { "slow" -> 2200L; "fast" -> 1000L; else -> 1600L }
     var sound by mutableStateOf(true)
     fun saveSound(v: Boolean) { sound = v; prefs.edit().putBoolean("sound", v).apply() }
     var aiLevel by mutableStateOf("normal") // easy | normal | hard (engine.Level keys)

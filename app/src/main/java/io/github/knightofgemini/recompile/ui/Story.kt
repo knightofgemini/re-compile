@@ -9,6 +9,7 @@ import io.github.knightofgemini.recompile.data.Store
 import io.github.knightofgemini.recompile.engine.Cards
 import io.github.knightofgemini.recompile.engine.Ev
 import io.github.knightofgemini.recompile.engine.S
+import io.github.knightofgemini.recompile.game.Pace
 
 // One thing worth a popup: a card played by the opponent (or by an effect), a card's text starting, a compile.
 class Beat(
@@ -180,6 +181,9 @@ class Story {
     }
 
     fun replay() { if (recapBeats.isNotEmpty()) { queue.clear(); queue.addAll(recapBeats.takeLast(8)) } }
+
+    // how long a popup stays: as long as the game waits for what it tells, so it never falls behind the table
+    fun showMs(b: Beat): Long = Pace.ms(if (b.kind == "activate") "activate" else if (b.byCard.isNotEmpty() && !b.up) "deck" else "play", b.p != me, Store.fxSpeed)
 
     fun headline(b: Beat): String = when (b.kind) {
         "play" -> "${who(b.p)} played ${name(b.card, b.up)}${if (b.up) " face-up" else ""} · ${if (b.p == me) "your " else ""}line ${b.l + 1}"

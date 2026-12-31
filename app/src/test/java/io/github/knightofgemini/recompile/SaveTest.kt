@@ -169,14 +169,4 @@ class SaveTest {
             }
         }
     }
-
-    @Test fun longPausesOnlyForWhatMatters() {
-        fun ev(id: Int, t: String) = Ev(id, t)
-        val evs = listOf(ev(1, "play"), ev(2, "activate"), ev(3, "flip"), ev(4, "delete"), ev(5, "draw"), ev(6, "compile"), ev(7, "control"))
-        assertTrue(!GameController.bigEvents(evs.take(3), 0))
-        assertTrue(GameController.bigEvents(evs, 0))
-        assertTrue(!GameController.bigEvents(evs.take(5), 4))
-        assertTrue(GameController.bigEvents(evs, 6))
-        assertTrue(!GameController.bigEvents(evs, 7))
-    }
 }

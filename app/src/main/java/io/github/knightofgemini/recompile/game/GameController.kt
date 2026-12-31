@@ -101,16 +101,11 @@ class GameController(val s: S, val me: Int, private val online: Online?, private
         if (s.turn >= replayTurn) {
             if (req.player != me) aiReq = req
             version++
-            if (!forced(req)) delay(io.github.knightofgemini.recompile.data.Store.oppThinkMs(req is Req.PlayReq))
+            if (!forced(req)) delay(Pace.think(io.github.knightofgemini.recompile.data.Store.fxSpeed))
             aiReq = null
         }
         return decode(req, code)
     }
-
-    // ---------- pauses ----------
-    private var seenEv = 0
-    // something that deserves a long pause happened since the last pause (a line compiled, a card deleted, Control)
-    private fun bigSince(): Boolean { val r = bigEvents(s.events, seenEv); seenEv = s.evId; return r }
 
     fun start(scope: CoroutineScope) {
         // a restored game replays at once, before the screen is drawn: nothing suspends until the first live request
@@ -150,17 +145,12 @@ class GameController(val s: S, val me: Int, private val online: Online?, private
         }
     }
 
-    // a short pause each time a card's text starts, so chains can be followed on screen
-    private suspend fun pace() {
+    // the wait after each thing that happens (see Pace): the screen shows it, then the game goes on
+    private suspend fun pace(kind: String) {
         if (replayer != null) return
         if (isReplay && s.turn < replayTurn) return
-        val st = io.github.knightofgemini.recompile.data.Store
-        val oppActs = s.src.lastOrNull()?.let { s.find(it.uid)?.p }?.let { it != me } ?: (s.current != me)
-        val big = bigSince()
-        val ms = if (oppActs) st.oppPauseMs() + (if (big) st.bigPauseMs() else 0L) else st.fxPauseMs()
-        if (ms <= 0L) return
         version++
-        delay(ms)
+        delay(Pace.ms(kind, Pace.oppActs(s, me), io.github.knightofgemini.recompile.data.Store.fxSpeed))
     }
 
     // keepOnline: the room goes on (a rematch in the same room)
@@ -192,7 +182,6 @@ class GameController(val s: S, val me: Int, private val online: Online?, private
             return withContext(Dispatchers.Default) { Ai.choose(s, req, level) }
         }
         if (req.player == me) {
-            seenEv = s.evId // what happened before your choice was already seen
             val d = CompletableDeferred<Any?>()
             answer = d
             pending = req
@@ -205,12 +194,11 @@ class GameController(val s: S, val me: Int, private val online: Online?, private
         }
         if (online == null) {
             aiReq = req
-            if (bigSince()) { version++; delay(io.github.knightofgemini.recompile.data.Store.bigPauseMs()) }
             // a choice with only one possible answer needs no thinking time; the AI's own thinking counts in the pause
             val t0 = System.currentTimeMillis()
             val a = withContext(Dispatchers.Default) { Ai.choose(s, req, level) }
             if (!forced(req)) {
-                val left = io.github.knightofgemini.recompile.data.Store.oppThinkMs(req is Req.PlayReq) - (System.currentTimeMillis() - t0)
+                val left = Pace.think(io.github.knightofgemini.recompile.data.Store.fxSpeed) - (System.currentTimeMillis() - t0)
                 if (left > 0) delay(left)
             }
             aiReq = null
@@ -232,10 +220,6 @@ class GameController(val s: S, val me: Int, private val online: Online?, private
     }
 
     companion object {
-        // events that get a long pause when the opponent causes them
-        val BIG = setOf("compile", "delete", "control")
-        fun bigEvents(events: List<io.github.knightofgemini.recompile.engine.Ev>, since: Int) = events.any { it.id > since && it.t in BIG }
-
         // true when the request has exactly one possible answer
         fun forced(req: Req): Boolean = when (req) {
             is Req.Card -> !req.optional && req.options.size <= 1

@@ -67,7 +67,6 @@ import kotlin.math.roundToInt
 
 private class UiState {
     var sel by mutableStateOf<Int?>(null)
-    var faceUp by mutableStateOf(true)
     val handSel = mutableStateListOf<Int>()
     var zoom by mutableStateOf<Int?>(null)      // board uid
     var zoomHand by mutableStateOf<String?>(null) // card id
@@ -96,7 +95,6 @@ fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame:
     // new game step: reset choices and prepare animations
     LaunchedEffect(v) {
         ui.sel = null; ui.handSel.clear(); ui.preview = null; ui.target = null; ui.hint = null
-        if (req is Req.PlayReq) ui.faceUp = req.plays.any { it.up } || req.plays.isEmpty()
         // choices are answered in the panel, with the table in view; only a reveal opens a sheet
         if (req is Req.Reveal) { delay(300); ui.sheet = "reveal" }
         else if (ui.sheet == "reveal") ui.sheet = null
@@ -163,7 +161,7 @@ fun GameScreen(g: GameController, motion: Motion, onMenu: () -> Unit, onNewGame:
                 HandArea(g, ui, motion, horizontal = true, modifier = Modifier.height(if (tablet) 210.dp else if (Store.hasScans) 176.dp else 172.dp), big = tablet) { answer(it) }
             }
         }
-        // in portrait the popup sits above the panel, so it never covers Confirm / Skip / Face up-down
+        // in portrait the popup sits above the panel, so it never covers Confirm / Skip
         val panelGap = if (!landscape && !ui.panelTop.isNaN() && !ui.rootBottom.isNaN()) with(LocalDensity.current) { (ui.rootBottom - ui.panelTop).toDp() + 8.dp } else null
         if (!(tablet && landscape)) ui.preview?.let { id -> HandPreview(id, landscape, tablet, panelGap, discard = req is Req.Hand) { ui.preview = null; ui.sel = null } }
         FxLayer(motion, me)
@@ -204,8 +202,8 @@ private fun Header(g: GameController, ui: UiState) {
 
 // Small drawn icons with a number: cards in hand (a fan), deck (a pile), trash (a bin)
 @Composable
-private fun Counter(kind: String, n: Int, color: Color) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+private fun Counter(kind: String, n: Int, color: Color, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         androidx.compose.foundation.Canvas(Modifier.size(16.dp)) {
             val w = size.width; val h = size.height
             val st = androidx.compose.ui.graphics.drawscope.Stroke(1.6.dp.toPx())
@@ -264,8 +262,9 @@ private fun InfoBar(g: GameController, top: Boolean, motion: Motion) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(who, color = if (top) K.op else K.me, fontSize = 12.sp)
-                Counter("hand", pl.hand.size, if (top) K.op else K.me)
-                Counter("deck", pl.deck.size, K.dim)
+                val side = if (top) 1 else 0
+                Counter("hand", pl.hand.size, if (top) K.op else K.me, Modifier.onGloballyPositioned { motion.spots["hand$side"] = it.boundsInWindow() })
+                Counter("deck", pl.deck.size, K.dim, Modifier.onGloballyPositioned { motion.spots["deck$side"] = it.boundsInWindow() })
                 Counter("trash", pl.trash.size, K.dim)
             }
             if (top) Text("Control: $ctl", color = K.dim, fontSize = 12.sp)
@@ -305,10 +304,10 @@ private fun Board(g: GameController, ui: UiState, motion: Motion, src: io.github
     g.version // follow every game step
     val s = g.s
     val req = g.pending
-    val playLines: List<Int> = if (req is Req.PlayReq && ui.sel != null) req.plays.filter { it.uid == ui.sel && it.up == ui.faceUp }.map { it.line }.distinct() else emptyList()
+    val playLines: List<Int> = if (req is Req.PlayReq && ui.sel != null) req.plays.filter { it.uid == ui.sel }.map { it.line }.distinct() else emptyList()
     // while dragging, a line is lit if the card can go there either way (upper half face-up, lower half face-down)
     val dragLines: List<Int> = motion.drag?.let { d -> if (req is Req.PlayReq) req.plays.filter { it.uid == d.uid }.map { it.line }.distinct() else emptyList() } ?: emptyList()
-    val pv = previewTotals(g, ui, motion)
+    val pv = previewTotals(g, motion)
     val lineReq = req as? Req.Line
     val tilt = Store.view3d
     BoxWithConstraints(modifier.onGloballyPositioned { motion.boardRect = it.boundsInWindow() }) {
@@ -373,7 +372,7 @@ private fun Board(g: GameController, ui: UiState, motion: Motion, src: io.github
 
 // The certain result of the move being considered, as new line totals (key p*3+l). Only what is sure:
 // cards placed or moved and the values they give or take away now; no text resolves, no hidden card is used.
-private fun previewTotals(g: GameController, ui: UiState, motion: Motion): Map<Int, Int> {
+private fun previewTotals(g: GameController, motion: Motion): Map<Int, Int> {
     val s = g.s
     val req = g.pending
     val out = HashMap<Int, Int>()
@@ -381,18 +380,10 @@ private fun previewTotals(g: GameController, ui: UiState, motion: Motion): Map<I
         for (l in lines) for (p in 0..1) { val v = t.total(p, l); if (v != s.total(p, l)) out[p * 3 + l] = v }
     }
     if (req is Req.PlayReq) {
-        val d = motion.drag
-        if (d != null) {
-            val l = d.over ?: return out
-            put(s.afterPlay(g.me, d.uid, l, d.overUp), listOf(l))
-        } else {
-            val u = ui.sel ?: return out
-            // a card selected: every line it can go to, with the face chosen
-            for (pl in req.plays.filter { it.uid == u && it.up == ui.faceUp }) {
-                val t = s.afterPlay(g.me, u, pl.line, pl.up)
-                for (p in 0..1) { val v = t.total(p, pl.line); if (v != s.total(p, pl.line)) out[p * 3 + pl.line] = v }
-            }
-        }
+        // (a card only selected shows its results in the ▲ / ▼ halves of each line)
+        val d = motion.drag ?: return out
+        val l = d.over ?: return out
+        put(s.afterPlay(g.me, d.uid, l, d.overUp), listOf(l))
     } else if (req is Req.Line && req.preview?.op == "shift") {
         val uid = req.preview!!.uid
         val f = s.find(uid) ?: return out
@@ -425,20 +416,10 @@ private fun StackColumn(
     LaunchedEffect(token) { if (token != null) { flash.snapTo(1f); flash.animateTo(0f, tween(600)) } }
     LaunchedEffect(st.size, g.version) { scroll.scrollTo(if (p == g.me) scroll.maxValue else 0) }
     val view = androidx.compose.ui.platform.LocalView.current
-    // a card selected in hand and a line it can't go to: say why
-    val explain = p == g.me && req is Req.PlayReq && ui.sel != null && !highlight
+    // (plays are chosen in the ▲ / ▼ halves drawn over the line)
     fun columnTap(): Boolean {
-        if (explain) {
-            ui.hint = s.whyNot(g.me, ui.sel!!, l, ui.faceUp) ?: "This effect doesn't allow that play here"
-            Haptics.reject(view); return true
-        }
-        if (!highlight) return false
-        when (req) {
-            is Req.Line -> { Haptics.confirm(view); answer(l); return true }
-            is Req.PlayReq -> req.plays.firstOrNull { it.uid == ui.sel && it.line == l && it.up == ui.faceUp }?.let { Haptics.confirm(view); answer(it); return true }
-            else -> {}
-        }
-        return false
+        if (!highlight || req !is Req.Line) return false
+        Haptics.confirm(view); answer(l); return true
     }
     val flashColor = if (token?.second == false) K.zt else K.op
     val laneTint = K.pc(s.players[p].protocols[l].name)
@@ -453,7 +434,7 @@ private fun StackColumn(
                 motion.inBoard(it)?.let { r -> if (motion.lanes[p * 3 + l] != r) motion.lanes[p * 3 + l] = r }
                 if (p == g.me) motion.colRects[l] = it.boundsInWindow()
             }
-            .clickable(enabled = highlight || explain) { columnTap() }
+            .clickable(enabled = highlight && req is Req.Line) { columnTap() }
             .padding(3.dp),
     ) {
         val minH = maxHeightOf(this)
@@ -470,20 +451,32 @@ private fun StackColumn(
                 }
             }
         }
-        // while a card is dragged: the line splits into ▲ face-up (upper half) and ▼ face-down (lower half)
+        // while a card is dragged or selected: the line splits into ▲ face-up (upper half) and ▼ face-down (lower half);
+        // the card is dropped on a half, or the half is tapped
         val d = motion.drag
-        if (p == g.me && d != null && req is Req.PlayReq) {
-            val canUp = req.plays.any { it.uid == d.uid && it.line == l && it.up }
-            val canDown = req.plays.any { it.uid == d.uid && it.line == l && !it.up }
+        val chosen = d?.uid ?: ui.sel
+        if (p == g.me && chosen != null && req is Req.PlayReq) {
+            val canUp = req.plays.any { it.uid == chosen && it.line == l && it.up }
+            val canDown = req.plays.any { it.uid == chosen && it.line == l && !it.up }
+            val now = s.total(p, l)
             Column(Modifier.matchParentSize()) {
                 for ((up, ok) in listOf(true to canUp, false to canDown)) {
-                    val hover = d.over == l && d.overUp == up
+                    val hover = d != null && d.over == l && d.overUp == up
+                    val then = if (ok) remember(chosen, g.version) { s.afterPlay(p, chosen, l, up).total(p, l) } else now
                     Box(Modifier.weight(1f).fillMaxWidth().padding(2.dp).clip(RoundedCornerShape(8.dp))
                         .background(if (hover) K.tgt.copy(alpha = 0.28f) else K.bg.copy(alpha = if (ok) 0.35f else 0.55f))
-                        .border(if (hover) 2.dp else 1.dp, if (ok) K.tgt.copy(alpha = if (hover) 1f else 0.5f) else K.line, RoundedCornerShape(8.dp)),
+                        .border(if (hover) 2.dp else 1.dp, if (ok) K.tgt.copy(alpha = if (hover) 1f else 0.5f) else K.line, RoundedCornerShape(8.dp))
+                        .clickable(enabled = d == null) {
+                            val play = req.plays.firstOrNull { it.uid == chosen && it.line == l && it.up == up }
+                            if (play != null) { Haptics.confirm(view); answer(play) }
+                            else { ui.hint = s.whyNot(g.me, chosen, l, up) ?: "This effect doesn't allow that play here"; Haptics.reject(view) }
+                        },
                         contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text((if (up) "▲ UP" else "▼ DOWN") + if (ok) "" else " ✕", color = if (ok) K.tgt else K.dim,
                             fontFamily = K.disp, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
+                        if (ok) Text("$now → $then", color = K.ink, fontFamily = K.disp, fontSize = 12.sp, maxLines = 1)
+                        }
                     }
                 }
             }
@@ -874,7 +867,7 @@ private fun Panel(g: GameController, ui: UiState, src: io.github.knightofgemini.
                 req is Req.Card && ui.target != null -> req.prompt + " — Confirm, or tap another card to change"
                 req is Req.Card && needsConfirm(req.action) -> req.prompt + " — tap a highlighted card, then Confirm"
                 req == null -> (s.log.lastOrNull() ?: "") + when { g.aiReq != null -> " · AI is thinking…"; g.waitingRemote -> " · waiting for the opponent…"; else -> "" }
-                req is Req.PlayReq && ui.sel != null -> "Tap or drag to a highlighted line"
+                req is Req.PlayReq && ui.sel != null -> "Tap ▲ UP or ▼ DOWN on a line, or drag the card there"
                 req is Req.PlayReq && req.main -> "Your turn: play a card or refresh"
                 req is Req.Line -> req.prompt + " — tap a highlighted line"
                 req is Req.Hand -> req.prompt + " (${ui.handSel.size} selected)"
@@ -897,16 +890,7 @@ private fun Panel(g: GameController, ui: UiState, src: io.github.knightofgemini.
         val dragNote = motion?.drag?.over?.let { l -> coverNote(g, l) }
         (ui.hint ?: dragNote)?.let { Text(it, color = if (ui.hint != null) K.op else K.dim, fontSize = 12.sp, maxLines = 2) }
         when (req) {
-            is Req.PlayReq -> BoxWithConstraints {
-                val short = maxWidth < 330.dp
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (req.plays.isNotEmpty()) {
-                        Btn(if (short) "▲ Up" else "▲ Face up", Modifier.weight(1f), on = ui.faceUp, enabled = req.plays.any { it.up }) { ui.faceUp = true }
-                        Btn(if (short) "▼ Down" else "▼ Face down", Modifier.weight(1f), on = !ui.faceUp, enabled = req.plays.any { !it.up }) { ui.faceUp = false }
-                    }
-                    if (req.canRefresh) Btn("Refresh", Modifier.weight(1f)) { answer(Refresh) }
-                }
-            }
+            is Req.PlayReq -> if (req.canRefresh) Btn("Refresh", Modifier.fillMaxWidth()) { answer(Refresh) }
             is Req.Card -> if (ui.target != null || req.optional) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 ui.target?.let { t -> Btn(confirmLabel(req.action), Modifier.weight(1f), primary = true) { Haptics.confirm(pview); answer(t) } }
                 if (req.optional) Btn("Skip", Modifier.weight(1f)) { answer(null) }
@@ -1036,7 +1020,7 @@ private fun HandCard(g: GameController, ui: UiState, motion: Motion, c: C, horiz
                                 val d = motion.drag
                                 // the half of the line where the card is dropped decides the face
                                 val line = motion.dropLine()
-                                val up = motion.dropUp() ?: ui.faceUp
+                                val up = motion.dropUp() ?: true // null only when it is over no line
                                 val pl = if (r is Req.PlayReq && d != null) motion.dropPlay(r.plays, c.uid, up) else null
                                 if (pl != null && d != null) {
                                     motion.dragFrom = Pair(c.uid, Rect(d.start.topLeft + d.offset, d.start.size))
@@ -1058,8 +1042,6 @@ private fun HandCard(g: GameController, ui: UiState, motion: Motion, c: C, horiz
                                     is Req.PlayReq -> if (playable) {
                                         ui.sel = if (ui.sel == c.uid) null else c.uid
                                         ui.preview = if (ui.sel == null) null else c.id
-                                        if (ui.faceUp && r.plays.none { it.uid == c.uid && it.up }) ui.faceUp = false
-                                        if (!ui.faceUp && r.plays.none { it.uid == c.uid && !it.up }) ui.faceUp = true
                                     } else ui.preview = if (ui.preview == c.id) null else c.id
                                     is Req.Hand -> { if (c.uid in ui.handSel) ui.handSel.remove(c.uid) else if (ui.handSel.size < r.max) ui.handSel.add(c.uid); ui.preview = c.id }
                                     else -> ui.preview = if (ui.preview == c.id) null else c.id
@@ -1073,9 +1055,6 @@ private fun HandCard(g: GameController, ui: UiState, motion: Motion, c: C, horiz
                             val across = if (horizontalHand) abs(total.y) else abs(total.x)
                             if (playable && ((fanned && total.getDistance() > slop) || (across > slop && across > along))) {
                                 mode = 1
-                                val r = g.pending as Req.PlayReq
-                                if (ui.faceUp && r.plays.none { it.uid == c.uid && it.up }) ui.faceUp = false
-                                if (!ui.faceUp && r.plays.none { it.uid == c.uid && !it.up }) ui.faceUp = true
                                 ui.sel = c.uid
                                 ui.preview = null
                                 motion.drag = Motion.Drag(c.uid, myRect, down.position)
@@ -1146,7 +1125,7 @@ private class HalfShape(val right: Boolean) : Shape {
 private fun FxLayer(motion: Motion, me: Int) {
     val dens = LocalDensity.current
     Box(Modifier.fillMaxSize()) {
-        for (gh in motion.ghosts) key(gh.key) {
+        for (gh in motion.ghosts) if (gh.kind == "draw") key(gh.key) { DrawnBack(gh, motion.root) } else key(gh.key) {
             val t = remember { Animatable(0f) }
             LaunchedEffect(Unit) { delay(gh.delay.toLong()); t.animateTo(1f, tween(((if (gh.kind == "fly") 500 else 680) * motion.slow).toInt())) }
             val r = gh.snap.rect
@@ -1177,6 +1156,29 @@ private fun FxLayer(motion: Motion, me: Int) {
                 }
             }
         }
+    }
+}
+
+// The opponent draws: a card back leaves its deck counter, grows over the table and goes into its hand counter
+@Composable
+private fun DrawnBack(gh: Motion.Ghost, root: Offset) {
+    val t = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { t.animateTo(1f, tween(io.github.knightofgemini.recompile.game.Pace.CARD_MS)) }
+    val from = gh.snap.rect.center - root
+    val to = (gh.to ?: gh.snap.rect).center - root
+    val back = Store.scan("back")
+    Box(Modifier.offset { IntOffset((from.x - 24.dp.toPx()).roundToInt(), (from.y - 33.dp.toPx()).roundToInt()) }.size(48.dp, 66.dp)
+        .graphicsLayer {
+            val v = t.value
+            val out = kotlin.math.sin(v * Math.PI).toFloat() // 0 at both ends, 1 half way
+            translationX = (to.x - from.x) * v
+            translationY = (to.y - from.y) * v + 46f * density * out
+            scaleX = 0.3f + 0.7f * out; scaleY = scaleX
+            alpha = (out * 4f).coerceAtMost(1f)
+        }
+        .shadow(8.dp, RoundedCornerShape(6.dp)).clip(RoundedCornerShape(6.dp)).background(K.bg3).border(1.5.dp, K.op, RoundedCornerShape(6.dp))) {
+        if (back != null) Image(back, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        else Box(Modifier.fillMaxSize().then(hatch))
     }
 }
 
@@ -1275,7 +1277,7 @@ private fun HandPreview(id: String, landscape: Boolean, tablet: Boolean, bottomG
                 .verticalScroll(rememberScrollState()).padding(8.dp),
         ) {
             ZoomCard(id, inHand = true, up = true, covered = false, foot = null)
-            Text(if (discard) "Tap cards in your hand to select them, then Confirm · tap here to close" else "Tap a highlighted line or drag the card to play it · tap here to close", Modifier.padding(top = 6.dp), color = K.dim, fontSize = 10.sp, lineHeight = 12.sp)
+            Text(if (discard) "Tap cards in your hand to select them, then Confirm · tap here to close" else "Tap ▲ UP or ▼ DOWN on a line, or drag the card there · tap here to close", Modifier.padding(top = 6.dp), color = K.dim, fontSize = 10.sp, lineHeight = 12.sp)
         }
     }
 }
