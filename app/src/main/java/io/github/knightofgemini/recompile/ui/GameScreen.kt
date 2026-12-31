@@ -542,7 +542,7 @@ private fun BoardCard(
                     translationX = move.dx * t; translationY = move.dy * t
                     scaleX = 1f + (move.sx - 1f) * t; scaleY = 1f + (move.sy - 1f) * t
                     if (move.fade) alpha = 1f - t
-                }
+                } else if (motion.waiting.containsKey(c.uid)) alpha = 0f
                 rotationY = rot.value
                 cameraDistance = 12f * density
             }
@@ -1000,8 +1000,8 @@ private fun HandCard(g: GameController, ui: UiState, motion: Motion, c: C, horiz
                     translationX = move.dx * t; translationY = lift + move.dy * t
                     scaleX = 1f + (move.sx - 1f) * t; scaleY = 1f + (move.sy - 1f) * t
                     if (move.fade) alpha = 1f - t
-                }
-                if (lifted) alpha = 0.25f else if (dimmed) alpha = 0.45f
+                } else if (motion.waiting.containsKey(c.uid)) alpha = 0f
+                if (lifted) alpha = 0.25f else if (dimmed && alpha > 0.45f) alpha = 0.45f
             }
             .border(2.dp, if (selected) K.me else if (marked) K.op else Color.Transparent, RoundedCornerShape(10.dp))
             .clip(RoundedCornerShape(10.dp))

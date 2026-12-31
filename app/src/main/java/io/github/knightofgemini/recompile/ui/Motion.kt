@@ -50,6 +50,8 @@ class Motion {
     val spots = HashMap<String, Rect>()
     val colRects = HashMap<Int, Rect>()
     val moves = mutableStateMapOf<Int, Move>()
+    // cards just arrived in a new place whose move hasn't begun: not drawn, or they would flash there for a frame
+    val waiting = mutableStateMapOf<Int, Boolean>()
     val ghosts = mutableStateListOf<Ghost>()
     val flipTokens = mutableStateMapOf<Int, Int>()
     val glowTokens = mutableStateMapOf<Int, Pair<Int, String>>()
@@ -87,7 +89,7 @@ class Motion {
     fun catchUp(s: S) { lastEv = maxOf(lastEv, s.events.lastOrNull()?.id ?: 0); story.catchUp(s) }
     // a turn replay: events up to id are the past, the ones after it are shown
     fun catchUpTo(id: Int) { lastEv = maxOf(lastEv, id); story.catchUpTo(id) }
-    private fun resetMotion() { board.clear(); hand.clear(); prevBoard.clear(); prevHand.clear(); moves.clear(); ghosts.clear(); compileFlash.clear(); compiling = null; turnBar = null; lastEv = 0; version = -1 }
+    private fun resetMotion() { board.clear(); hand.clear(); prevBoard.clear(); prevHand.clear(); moves.clear(); waiting.clear(); ghosts.clear(); compileFlash.clear(); compiling = null; turnBar = null; lastEv = 0; version = -1 }
 
     // the place of something on the board, inside the board itself: the 3D view doesn't change it
     fun inBoard(c: LayoutCoordinates): Rect? = boardCoords?.takeIf { it.isAttached && c.isAttached }?.localBoundingBoxOf(c)
@@ -110,7 +112,7 @@ class Motion {
         story.me = me
         story.feed(s)
         slow = Pace.anim(s.winner == null && Pace.oppActs(s, me), Store.fxSpeed)
-        moves.clear()
+        moves.clear(); waiting.clear()
         prevBoard = HashMap(board); prevHand = HashMap(hand)
         dragFrom?.let { prevHand[it.first] = it.second }
         dragFrom = null
@@ -153,6 +155,8 @@ class Motion {
         for (uid in curBoard.keys) if (!prevBoard.containsKey(uid) && !prevHand.containsKey(uid) && curBoard[uid]!!.p != me) newOpp.add(uid)
         for (uid in curBoard.keys) if (!opening && !prevBoard.containsKey(uid) && !prevHand.containsKey(uid) && curBoard[uid]!!.p == me) newMine.add(uid)
         for (uid in myHand) if (!opening && !prevHand.containsKey(uid) && !prevBoard.containsKey(uid)) drawn.add(uid)
+        for ((uid, f) in curBoard) if (uid in newOpp || uid in newMine || (!prevBoard.containsKey(uid) && prevHand.containsKey(uid)) || prevBoard[uid]?.let { it.l != f.l || it.p != f.p } == true) waiting[uid] = true
+        for (uid in myHand) if (uid in drawn || (!prevHand.containsKey(uid) && prevBoard.containsKey(uid))) waiting[uid] = true
         var k = 0
         for (e in evs) {
             when (e.t) {
@@ -210,6 +214,7 @@ class Motion {
             uid in newOpp && opRect != Rect.Zero -> startMove(uid, Rect(opRect.center.x - 30f, opRect.top, opRect.center.x + 30f, opRect.top + 20f), r, true, 0, scope)
             uid in newMine -> myDeck()?.let { startMove(uid, it, r, true, 0, scope) }
         }
+        if (!moves.containsKey(uid)) waiting.remove(uid)
     }
 
     fun placeHand(uid: Int, r: Rect, scope: CoroutineScope) {
@@ -219,6 +224,7 @@ class Motion {
         // cards already in hand make room in the time one card takes to arrive
         if (from != null) startMove(uid, from, r, false, 0, scope, if (prevHand.containsKey(uid)) Pace.CARD_MS else (440 * slow).toInt())
         else if (uid in drawn) startMove(uid, myDeck() ?: Rect(r.left, r.top + 120f, r.right, r.bottom + 120f), r, true, 0, scope, Pace.CARD_MS)
+        if (!moves.containsKey(uid)) waiting.remove(uid)
     }
 
     private fun startMove(uid: Int, from: Rect, to: Rect, fade: Boolean, delayMs: Int, scope: CoroutineScope, ms: Int = (440 * slow).toInt()) {
@@ -234,7 +240,7 @@ class Motion {
                 delay(delayMs.toLong())
                 m.t.animateTo(0f, tween(ms, easing = EASE))
             } finally {
-                if (moves[uid] === m) moves.remove(uid)
+                if (moves[uid] === m) { waiting.remove(uid); moves.remove(uid) }
             }
         }
     }
