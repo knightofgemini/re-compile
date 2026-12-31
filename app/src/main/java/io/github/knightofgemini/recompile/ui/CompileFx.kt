@@ -61,16 +61,22 @@ class CompileFx(val key: Int, val line: Int, val mine: Boolean, val cards: List<
     fun tick(now: Long) { ms = (((now - start) / 1e6f).coerceIn(0f, MS)).coerceAtMost(hold) }
 
     // how lit the line is: on at once, off at the end
-    val light get() = ramp(ms, 0f, 110f) * (1f - ramp(ms, 720f, MS))
+    val light get() = ramp(ms, 0f, 110f) * (1f - ramp(ms, OUT, MS))
     val beam get() = ramp(ms, 0f, 230f).let { 1f - (1f - it) * (1f - it) }
-    // the cards stay whole for the first third, then break up
-    val broken get() = ramp(ms, 300f, 780f)
-    val glitch get() = if (ms < 300f) 0.35f + 0.25f * ramp(ms, 0f, 300f) else 0.6f + 0.4f * broken
-    val hud get() = ramp(ms, 150f, 260f) * (1f - ramp(ms, 740f, 880f))
-    val proto get() = ramp(ms, 0f, 80f) * (1f - ramp(ms, 400f, MS))
+    // the cards stay whole in the lit line, then break up
+    val broken get() = ramp(ms, BREAK, GONE)
+    val glitch get() = if (ms < BREAK) 0.35f + 0.25f * ramp(ms, 0f, BREAK) else 0.6f + 0.4f * broken
+    val hud get() = ramp(ms, WORD, WORD + 110f) * (1f - ramp(ms, OUT + 60f, MS - 20f))
+    val proto get() = ramp(ms, 0f, 80f) * (1f - ramp(ms, GONE, MS))
 
     companion object {
-        const val MS = 900f
+        // The stages, one after the other. To make the effect longer, give a stage more time: the quick movements inside
+        // them (the beam crossing the line, the word opening, the jumps of the glitch) keep their own speed.
+        const val WORD = 350f    // the line is lit and its cards are whole: COMPILED opens
+        const val BREAK = 850f   // the cards begin to break into pixels
+        const val GONE = 1550f   // no card is left: COMPILED stays on the empty line
+        const val OUT = 2150f    // everything goes out
+        const val MS = 2400f
         // emulator check only: stops every effect at this moment, so it can be photographed
         var hold = Float.MAX_VALUE
         val CYAN = Color(0xFF2FF3FF)
@@ -270,7 +276,7 @@ private fun rememberHud(width: Float): TextLayoutResult {
 private fun DrawScope.hud(fx: CompileFx, t: TextLayoutResult, cy: Float) {
     val a = fx.hud
     if (a <= 0f) return
-    val open = CompileFx.ramp(fx.ms, 150f, 260f)
+    val open = CompileFx.ramp(fx.ms, CompileFx.WORD, CompileFx.WORD + 110f)
     val tw = t.size.width.toFloat(); val th = t.size.height.toFloat()
     val pad = th * 0.22f
     val half = minOf(size.width, tw + pad * 3) / 2 * open
@@ -281,7 +287,7 @@ private fun DrawScope.hud(fx: CompileFx, t: TextLayoutResult, cy: Float) {
         for (y in listOf(top, bottom - 1.5f * density)) drawRect(Brush.horizontalGradient(listOf(CompileFx.VIOLET, CompileFx.CYAN, CompileFx.VIOLET)), Offset(cx - half, y), Size(half * 2, 1.5f * density), alpha = a)
         val at = Offset(cx - tw / 2, cy - th / 2)
         // the letters come together, and part again as they go out
-        val off = density * (1f + 5f * (1f - CompileFx.ramp(fx.ms, 200f, 340f)) + 5f * CompileFx.ramp(fx.ms, 700f, 880f))
+        val off = density * (1f + 5f * (1f - CompileFx.ramp(fx.ms, CompileFx.WORD + 50f, CompileFx.WORD + 190f)) + 5f * CompileFx.ramp(fx.ms, CompileFx.OUT, CompileFx.MS - 20f))
         drawText(t, CompileFx.CYAN, at - Offset(off, 0f), alpha = 0.8f * a, blendMode = BlendMode.Screen)
         drawText(t, CompileFx.VIOLET, at + Offset(off, 0f), alpha = 0.8f * a, blendMode = BlendMode.Screen)
         drawText(t, Color.White, at, alpha = a)

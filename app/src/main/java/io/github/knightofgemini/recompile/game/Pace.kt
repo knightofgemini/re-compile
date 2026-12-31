@@ -20,7 +20,7 @@ object Pace {
         "return" to T(1500, 900, 700),
         "discard" to T(1300, 800, 500),
         "arrange" to T(1800, 900, 600),   // protocols moved
-        "compile" to T(1900, 1500, 1000),
+        "compile" to T(2900, 2650, 2500), // the whole effect, at any speed
         "control" to T(1500, 1200, 800),
         "turn" to T(1300, 1150, 1150),    // the bar with whose turn it is
     )

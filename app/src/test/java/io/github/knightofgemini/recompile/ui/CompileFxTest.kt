@@ -121,9 +121,12 @@ class CompileFxTest {
 
     @Test fun endsByTheClock() {
         val fx = CompileFx(1, 0, true, emptyList(), start = 0L)
-        assertTrue(!fx.over(899_000_000L)); assertTrue(fx.over(900_000_000L))
-        fx.tick(150_000_000L); assertEquals(0f, fx.broken, 0f); assertTrue(fx.light > 0.9f)
-        fx.tick(900_000_000L)
+        assertTrue(!fx.over(2_399_000_000L)); assertTrue(fx.over(2_400_000_000L))
+        // the cards are whole and COMPILED can already be read
+        fx.tick(800_000_000L); assertEquals(0f, fx.broken, 0f); assertEquals(1f, fx.light, 0f); assertEquals(1f, fx.hud, 0f)
+        // the cards are gone, COMPILED is still there
+        fx.tick(2_000_000_000L); assertEquals(1f, fx.broken, 0f); assertEquals(1f, fx.light, 0f); assertEquals(1f, fx.hud, 0f)
+        fx.tick(2_400_000_000L)
         for (v in listOf(fx.light, fx.hud, fx.proto)) assertEquals(0f, v, 0f)
         assertEquals(1f, fx.broken, 0f)
     }
